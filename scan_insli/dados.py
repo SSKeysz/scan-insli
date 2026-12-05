@@ -1,0 +1,189 @@
+"""
+Armazenamento e comparação das listas.
+
+Cada coleta vira um arquivo JSON em PASTA_DADOS:
+    seguidores_2026-12-05.json
+    seguindo_2026-12-05.json
+    seguidores_2026-12-05_2.json   (segunda coleta do mesmo dia)
+"""
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from .config import CAMINHOS_RESERVADOS, PASTA_DADOS, TIPOS
+
+# Aceita só caminhos do tipo "/usuario/" ou "/usuario"
+REGEX_USUARIO = re.compile(r"^/([A-Za-z0-9._]{1,30})/?$")
+
+
+# =============================================================================
+# EXTRAÇÃO
+# =============================================================================
+
+def extrair_usuarios(links):
+    """Transforma uma lista de links (href) em nomes de usuário, sem o @."""
+    usuarios = set()
+    for href in links or []:
+        if not href:
+            continue
+        # Links completos (https://site.com/usuario/) viram só o caminho
+        href = re.sub(r"^https?://[^/]+", "", href)
+        encontrado = REGEX_USUARIO.match(href)
+        if encontrado:
+            nome = encontrado.group(1).lower()
+            if nome not in CAMINHOS_RESERVADOS:
+                usuarios.add(nome)
+    return usuarios
+
+
+# =============================================================================
+# SALVAR / CARREGAR
+# =============================================================================
+
+def _caminho_para_salvar(chave_tipo):
+    """<tipo>_<AAAA-MM-DD>.json; se já existir no mesmo dia, cria _2, _3..."""
+    PASTA_DADOS.mkdir(parents=True, exist_ok=True)
+    data = datetime.now().strftime("%Y-%m-%d")
+    caminho = PASTA_DADOS / f"{chave_tipo}_{data}.json"
+    contador = 2
+    while caminho.exists():
+        caminho = PASTA_DADOS / f"{chave_tipo}_{data}_{contador}.json"
+        contador += 1
+    return caminho
+
+
+def salvar_lista(chave_tipo, usuarios, completo, pagina):
+    """Salva uma coleta em JSON e devolve o caminho do arquivo criado."""
+    caminho = _caminho_para_salvar(chave_tipo)
+    dados = {
+        "tipo": chave_tipo,
+        "data_hora": datetime.now().isoformat(timespec="seconds"),
+        "pagina": pagina,
+        "completo": completo,          # False = coleta interrompida (parcial)
+        "total": len(usuarios),
+        "usuarios": sorted(usuarios),
+    }
+    with open(caminho, "w", encoding="utf-8") as arquivo:
+        json.dump(dados, arquivo, ensure_ascii=False, indent=2)
+    return caminho
+
+
+def carregar_varreduras(chave_tipo):
+    """Todas as coletas salvas de um tipo, da mais antiga para a mais nova."""
+    varreduras = []
+    if not PASTA_DADOS.exists():
+        return varreduras
+    for caminho in PASTA_DADOS.glob(f"{chave_tipo}_*.json"):
+        try:
+            with open(caminho, encoding="utf-8") as arquivo:
+                dados = json.load(arquivo)
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
+            continue  # arquivo corrompido: ignora sem travar o app
+        # Segurança: o tipo gravado dentro do arquivo precisa bater
+        if dados.get("tipo") == chave_tipo and isinstance(dados.get("usuarios"), list):
+            dados["_arquivo"] = caminho.name
+            varreduras.append(dados)
+    varreduras.sort(key=lambda d: (d.get("data_hora", ""), d["_arquivo"]))
+    return varreduras
+
+
+def todas_varreduras():
+    """Coletas de todos os tipos, da mais nova para a mais antiga."""
+    todas = [v for chave in TIPOS for v in carregar_varreduras(chave)]
+    todas.sort(key=lambda d: (d.get("data_hora", ""), d["_arquivo"]), reverse=True)
+    return todas
+
+
+# =============================================================================
+# RÓTULOS (texto mostrado nos seletores da interface)
+# =============================================================================
+
+def formatar_data(data_iso, com_hora=True):
+    try:
+        formato = "%d/%m/%Y %H:%M" if com_hora else "%d/%m/%Y"
+        return datetime.fromisoformat(data_iso).strftime(formato)
+    except (TypeError, ValueError):
+        return str(data_iso)
+
+
+def rotulo(varredura, com_tipo=False):
+    partes = []
+    if com_tipo:
+        partes.append(TIPOS[varredura["tipo"]]["nome"])
+    partes.append(formatar_data(varredura.get("data_hora")))
+    partes.append(f"{len(varredura['usuarios'])} nomes")
+    if not varredura.get("completo", True):
+        partes.append("parcial")
+    return "  ·  ".join(partes)
+
+
+def mapa_rotulos(varreduras, com_tipo=False):
+    """Dicionário {rótulo único: varredura}, mantendo a ordem recebida."""
+    mapa = {}
+    for v in varreduras:
+        base = rotulo(v, com_tipo)
+        texto, n = base, 2
+        while texto in mapa:          # duas coletas no mesmo minuto
+            texto = f"{base}  ({n})"
+            n += 1
+        mapa[texto] = v
+    return mapa
+
+
+# =============================================================================
+# COMPARAÇÃO
+# =============================================================================
+
+@dataclass
+class Comparacao:
+    tipo: str
+    anterior: dict
+    atual: dict
+    entraram: list = field(default_factory=list)
+    sairam: list = field(default_factory=list)
+    avisos: list = field(default_factory=list)
+
+    @property
+    def nome_tipo(self):
+        return TIPOS[self.tipo]["nome"]
+
+    @property
+    def total_antes(self):
+        return len(self.anterior["usuarios"])
+
+    @property
+    def total_depois(self):
+        return len(self.atual["usuarios"])
+
+    @property
+    def diferenca(self):
+        return self.total_depois - self.total_antes
+
+    @property
+    def diferenca_texto(self):
+        return f"+{self.diferenca}" if self.diferenca > 0 else str(self.diferenca)
+
+
+def comparar(chave_tipo, anterior, atual):
+    """Compara duas coletas do mesmo tipo (a mais antiga vira 'anterior')."""
+    if anterior.get("data_hora", "") > atual.get("data_hora", ""):
+        anterior, atual = atual, anterior
+    antes = set(anterior["usuarios"])
+    depois = set(atual["usuarios"])
+
+    comparacao = Comparacao(
+        tipo=chave_tipo,
+        anterior=anterior,
+        atual=atual,
+        entraram=sorted(depois - antes),
+        sairam=sorted(antes - depois),
+    )
+    for dados in (anterior, atual):
+        if not dados.get("completo", True):
+            comparacao.avisos.append(
+                f"A coleta de {formatar_data(dados.get('data_hora'))} é PARCIAL: "
+                "pode haver falsos 'saíram'/'entraram'."
+            )
+    return comparacao

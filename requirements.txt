@@ -1,0 +1,4 @@
+# Bibliotecas do Scan Insli (todas compatíveis com PyInstaller)
+customtkinter==5.2.2      # interface gráfica moderna (sobre o Tkinter)
+websocket-client==1.8.0   # conversa com o navegador (Chrome DevTools Protocol)
+fpdf2==2.8.3              # geração dos relatórios em PDF
