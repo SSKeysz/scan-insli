@@ -38,6 +38,30 @@ def extrair_usuarios(links):
     return usuarios
 
 
+# Descrição da foto de perfil (atributo "alt" da imagem), em vários idiomas:
+#   "Foto do perfil de fulano" / "Foto de perfil de fulano" / "Foto del perfil de fulano"
+#   "fulano's profile picture" / "Profile picture of fulano"
+_REGEX_FOTO = [
+    re.compile(r"perfil (?:de|do|da)\s+@?([A-Za-z0-9._]{1,30})\s*$", re.IGNORECASE),
+    re.compile(r"^@?([A-Za-z0-9._]{1,30})['’]s profile (?:picture|photo)\s*$", re.IGNORECASE),
+    re.compile(r"profile (?:picture|photo) of\s+@?([A-Za-z0-9._]{1,30})\s*$", re.IGNORECASE),
+]
+
+
+def extrair_de_fotos(descricoes):
+    """Nomes de usuário tirados da descrição das fotos de perfil."""
+    usuarios = set()
+    for texto in descricoes or []:
+        for regex in _REGEX_FOTO:
+            encontrado = regex.search((texto or "").strip())
+            if encontrado:
+                nome = encontrado.group(1).lower()
+                if nome not in CAMINHOS_RESERVADOS:
+                    usuarios.add(nome)
+                break
+    return usuarios
+
+
 # =============================================================================
 # SALVAR / CARREGAR
 # =============================================================================

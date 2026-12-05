@@ -16,9 +16,10 @@ Etapas da coleta:
 import random
 import re
 import threading
+from datetime import datetime
 
 from . import config
-from .dados import extrair_usuarios
+from .dados import extrair_de_fotos, extrair_usuarios
 from .navegador import SessaoAba, ativar_aba, restaurar_janela
 
 # Caminhos de um nível só ("/algo/"), usados para avisar sobre links ignorados
@@ -49,14 +50,41 @@ JS_MARCAR_CAIXA_DA_LISTA = """
 })()
 """
 
-# Lê os links (href) de TODA a janela da lista, e não só da parte rolável:
-# assim nenhum item que o site coloque fora da área de rolagem fica de fora.
-JS_LER_LINKS = """
+# Lê TODA a janela da lista (não só a parte rolável) e devolve:
+#   links     -> endereços dos links (fonte principal dos nomes)
+#   fotos     -> descrições das fotos de perfil ("Foto do perfil de fulano"),
+#                segunda fonte para linhas cujo nome não é um link
+#   suspeitos -> textos com cara de nome de usuário que não vieram de link nem
+#                de foto, com o HTML da linha (para diagnóstico)
+JS_LER = """
 (() => {
     const raiz = document.querySelector('[role="dialog"]')
               || document.querySelector('[data-scaninsli]');
-    if (!raiz) return [];
-    return [...raiz.querySelectorAll('a[href]')].map(a => a.getAttribute('href'));
+    if (!raiz) return {links: [], fotos: [], suspeitos: []};
+    const links = [...raiz.querySelectorAll('a[href]')].map(a => a.getAttribute('href'));
+    const fotos = [...raiz.querySelectorAll('img[alt]')].map(i => i.getAttribute('alt'));
+
+    const conhecidos = new Set();
+    for (const h of links) {
+        const m = (h || '').replace(/^https?:\\/\\/[^/]+/, '').match(/^\\/([^/?#]+)\\/?$/);
+        if (m) conhecidos.add(m[1].toLowerCase());
+    }
+    const pareceUsuario = /^(?=.*[a-z])[a-z0-9._]{3,30}$/;
+    const suspeitos = [];
+    for (const el of raiz.querySelectorAll('span, div, a, p, h1, h2, h3')) {
+        if (el.children.length) continue;
+        const t = (el.textContent || '').trim();
+        if (!pareceUsuario.test(t) || conhecidos.has(t)) continue;
+        if (fotos.some(a => (a || '').toLowerCase().includes(t))) continue;
+        // sobe até a "linha" da lista para registrar como ela foi montada
+        let linha = el;
+        while (linha.parentElement && linha.parentElement !== raiz
+               && (linha.parentElement.textContent || '').length < 250) {
+            linha = linha.parentElement;
+        }
+        suspeitos.push({texto: t, html: linha.outerHTML.slice(0, 2500)});
+    }
+    return {links, fotos, suspeitos};
 })()
 """
 
@@ -73,6 +101,71 @@ JS_ROLAR = """
 """
 
 
+# Textos dos contadores do perfil ("785 seguidores"). %s = followers/following
+JS_CONTADOR = """
+(() => {
+    const textos = [];
+    for (const a of document.querySelectorAll('a[href]')) {
+        const h = a.getAttribute('href') || '';
+        if (!/\\/%s\\/?$/.test(h)) continue;
+        for (const s of a.querySelectorAll('[title]')) textos.push(s.getAttribute('title'));
+        textos.push(a.textContent || '');
+    }
+    return textos;
+})()
+"""
+
+# O site está mostrando o ícone de "carregando" dentro da janela da lista?
+JS_CARREGANDO = """
+(() => {
+    const r = document.querySelector('[role="dialog"]') || document.body;
+    return !!r.querySelector('[role="progressbar"], svg[aria-label*="arregando" i], '
+                          + 'svg[aria-label*="oading" i]');
+})()
+"""
+
+# "Cutucão" para destravar a lista: sobe um pouco e desce até o fim de novo.
+# O site só pede o próximo bloco de nomes quando percebe que você CHEGOU ao
+# fim; se um pedido falhou, ficar parado no fim não dispara outro.
+JS_SUBIR_UM_POUCO = """
+(() => {
+    const c = document.querySelector('[data-scaninsli]');
+    if (!c) return false;
+    c.scrollTop = Math.max(0, c.scrollTop - c.clientHeight * 1.5);
+    c.dispatchEvent(new Event('scroll'));
+    return true;
+})()
+"""
+JS_IR_AO_FIM = """
+(() => {
+    const c = document.querySelector('[data-scaninsli]');
+    if (!c) return false;
+    c.scrollTop = c.scrollHeight;
+    c.dispatchEvent(new Event('scroll'));
+    c.dispatchEvent(new WheelEvent('wheel', {deltaY: 300, bubbles: true}));
+    return true;
+})()
+"""
+
+
+def interpretar_contagem(texto):
+    """
+    "785" -> (785, True)   "1.234" -> (1234, True)
+    "1,2 mil" / "12.3K" -> (1200, False) / (12300, False)   (aproximado)
+    """
+    t = (texto or "").strip().lower().replace("\u00a0", " ")
+    m = re.search(r"(\d[\d.,]*)\s*(mil|mi|k|m)?\b", t)
+    if not m:
+        return None
+    numero, sufixo = m.group(1), m.group(2)
+    if sufixo:
+        multiplicador = {"mil": 1_000, "k": 1_000, "mi": 1_000_000, "m": 1_000_000}[sufixo]
+        partes = re.split(r"[.,]", numero)
+        valor = float(partes[0] + ("." + partes[1] if len(partes) > 1 else ""))
+        return int(valor * multiplicador), False
+    return int(re.sub(r"[.,]", "", numero)), True
+
+
 class Coletor(threading.Thread):
     """Thread que rola a lista e junta os nomes de usuário sem duplicar."""
 
@@ -84,9 +177,14 @@ class Coletor(threading.Thread):
         self._parar = threading.Event()
         self.usuarios = set()
         self.ignorados = set()   # links de um nível que não viraram nome (diagnóstico)
+        self.por_link = set()    # nomes achados pelos links
+        self.por_foto = set()    # nomes achados pelas fotos de perfil
+        self.suspeitos = {}      # texto com cara de usuário -> HTML da linha
         self.completo = False
         self.rolagens = 0
         self._avisou_escondida = False
+        self.esperado = None     # total mostrado no perfil (ex: 785)
+        self.esperado_exato = True
 
     def parar(self):
         """Pedido de parada vindo do botão 'Parar'."""
@@ -102,9 +200,16 @@ class Coletor(threading.Thread):
         self._parar.wait(segundos)  # espera, mas acorda na hora se pedirem para parar
 
     def _ler(self, aba):
-        """Lê os links visíveis agora; devolve quantos nomes novos apareceram."""
-        links = aba.avaliar(JS_LER_LINKS) or []
-        encontrados = extrair_usuarios(links)
+        """Lê a lista carregada agora; devolve quantos nomes novos apareceram."""
+        leitura = aba.avaliar(JS_LER) or {}
+        links = leitura.get("links") or []
+        de_links = extrair_usuarios(links)
+        de_fotos = extrair_de_fotos(leitura.get("fotos"))
+        self.por_link |= de_links
+        self.por_foto |= de_fotos
+        encontrados = de_links | de_fotos
+        for item in leitura.get("suspeitos") or []:
+            self.suspeitos.setdefault(item.get("texto", ""), item.get("html", ""))
         # Guarda links "de perfil" que foram descartados, para avisar no fim
         for href in links:
             casou = _REGEX_UM_NIVEL.match(href or "")
@@ -142,6 +247,44 @@ class Coletor(threading.Thread):
             return {"ok": True, "fim": False, "topo": False}
         return resultado
 
+    def _ler_total_esperado(self, aba):
+        """Lê o número que o perfil mostra (ex: 785 seguidores), se der."""
+        try:
+            textos = aba.avaliar(JS_CONTADOR % self.tipo["url"]) or []
+        except Exception:
+            return
+        aproximado = None
+        for texto in textos:
+            lido = interpretar_contagem(texto)
+            if lido and lido[1]:
+                self.esperado, self.esperado_exato = lido
+                return
+            if lido and not aproximado:
+                aproximado = lido
+        if aproximado:
+            self.esperado, self.esperado_exato = aproximado
+
+    def _tolerancia(self):
+        """
+        Quantos nomes podem faltar sem desconfiar. O contador do perfil inclui
+        contas desativadas/suspensas que nunca aparecem na lista.
+        """
+        margem = max(3, round(self.esperado * 0.01))
+        if not self.esperado_exato:            # "1,2 mil" pode ser 1.150 a 1.249
+            margem = max(margem, round(self.esperado * 0.05))
+        return margem
+
+    def _faltando(self):
+        return None if not self.esperado else self.esperado - len(self.usuarios)
+
+    def _destravar(self, aba, espera):
+        """Cutuca a lista (sobe e desce) e espera o site responder."""
+        aba.avaliar(JS_SUBIR_UM_POUCO)
+        self._parar.wait(1.0)
+        aba.avaliar(JS_IR_AO_FIM)
+        self.rolagens += 1
+        self._parar.wait(espera)
+
     def _progresso(self):
         self.fila.put(("progresso", self.rolagens, len(self.usuarios)))
 
@@ -153,12 +296,37 @@ class Coletor(threading.Thread):
         except Exception as erro:
             self.fila.put(("log", f"Erro durante a coleta: {erro}"))
         finally:
+            self._relatorio_diagnostico()
             if self.ignorados:
                 exemplos = ", ".join(sorted(self.ignorados)[:15])
                 self.fila.put(("log", f"Links ignorados por não parecerem perfis: {exemplos}"))
             # Sempre avisa a interface, mesmo em caso de erro
             self.fila.put(("fim", set(self.usuarios), self.completo,
                            self.info_aba.get("url", "")))
+
+    def _relatorio_diagnostico(self):
+        """Informa no registro de onde vieram os nomes e salva os casos estranhos."""
+        so_foto = self.por_foto - self.por_link
+        if so_foto:
+            self.fila.put(("log", f"{len(so_foto)} nome(s) achado(s) só pela foto de perfil "
+                                  f"(a linha não tinha link): {', '.join(sorted(so_foto)[:10])}"))
+        suspeitos = {t: h for t, h in self.suspeitos.items() if t not in self.usuarios}
+        if not suspeitos:
+            return
+        pasta = config.PASTA_BASE / "diagnostico"
+        try:
+            pasta.mkdir(parents=True, exist_ok=True)
+            arquivo = pasta / f"{self.tipo['chave']}_{datetime.now():%Y-%m-%d_%H-%M-%S}.txt"
+            with open(arquivo, "w", encoding="utf-8") as saida:
+                saida.write("Textos com cara de nome de usuário que NÃO foram coletados.\n"
+                            "Pode ser nome de exibição (normal) ou um perfil perdido.\n\n")
+                for texto, html in sorted(suspeitos.items()):
+                    saida.write(f"=== {texto} ===\n{html}\n\n")
+            self.fila.put(("log", f"Atenção: {len(suspeitos)} texto(s) parecido(s) com nome de "
+                                  f"usuário não foram coletados: {', '.join(sorted(suspeitos)[:10])}. "
+                                  f"Detalhes salvos em: {arquivo}"))
+        except OSError:
+            pass
 
     def _coletar(self):
         ativar_aba(self.info_aba)        # aba em segundo plano carrega a lista devagar
@@ -172,8 +340,17 @@ class Coletor(threading.Thread):
 
             self.fila.put(("log", f"Lista encontrada. Coletando {self.tipo['nome']}..."))
 
+            # Total que o perfil mostra: serve para saber se a lista travou no meio
+            self._ler_total_esperado(aba)
+            if self.esperado:
+                aprox = "" if self.esperado_exato else "cerca de "
+                self.fila.put(("log", f"O perfil mostra {aprox}{self.esperado} "
+                                      f"{self.tipo['nome'].lower()}."))
+
             # 1) DESCIDA: rola até o fim, lendo a cada passo
             sem_novos = 0
+            carregando_seguidos = 0
+            esperas = list(config.ESPERAS_DESTRAVAR)   # segundos, cada vez maiores
             while not self._parar.is_set():
                 self._garantir_visivel(aba)
                 novos = self._ler(aba)
@@ -182,10 +359,35 @@ class Coletor(threading.Thread):
                 if resultado is None:
                     self.fila.put(("log", "A lista foi fechada ou sumiu da tela."))
                     return
-                # No fim da lista e sem nomes novos? Conta uma tentativa
-                sem_novos = sem_novos + 1 if (not novos and resultado.get("fim")) else 0
+
+                if novos:
+                    sem_novos = carregando_seguidos = 0
+                    esperas = list(config.ESPERAS_DESTRAVAR)   # voltou a andar: zera
+                elif resultado.get("fim"):
+                    # No fim e sem nomes novos. Se o site mostra "carregando",
+                    # ainda não conta como fim (até um limite, caso o ícone trave).
+                    if aba.avaliar(JS_CARREGANDO) and carregando_seguidos < 30:
+                        carregando_seguidos += 1
+                    else:
+                        sem_novos += 1
+                else:
+                    sem_novos = 0
                 self._progresso()
+
                 if sem_novos >= config.TENTATIVAS_SEM_NOVOS:
+                    faltando = self._faltando()
+                    # Sem total conhecido: tenta destravar 2 vezes por garantia.
+                    # Com total: insiste enquanto faltar mais que a tolerância.
+                    insistir = (faltando is None and len(esperas) > len(config.ESPERAS_DESTRAVAR) - 2) \
+                        or (faltando is not None and faltando > self._tolerancia())
+                    if insistir and esperas:
+                        espera = esperas.pop(0)
+                        quanto = f" de {self.esperado}" if self.esperado else ""
+                        self.fila.put(("log", f"A lista parou em {len(self.usuarios)}{quanto}. "
+                                              f"Tentando destravar (aguardando {espera}s)..."))
+                        self._destravar(aba, espera)
+                        sem_novos = 0
+                        continue
                     break
                 self._pausa(config.PAUSA_MIN, config.PAUSA_MAX, config.CHANCE_PAUSA_LONGA)
 
@@ -196,7 +398,7 @@ class Coletor(threading.Thread):
             # 2) REVISÃO: sobe até o topo lendo de novo (nada é carregado aqui,
             #    então as pausas podem ser curtas)
             antes = len(self.usuarios)
-            self.fila.put(("log", f"Fim da lista ({antes} nomes). Revisando de baixo para cima..."))
+            self.fila.put(("log", f"Descida concluída ({antes} nomes). Revisando de baixo para cima..."))
             while not self._parar.is_set():
                 self._garantir_visivel(aba)
                 self._ler(aba)
@@ -215,8 +417,23 @@ class Coletor(threading.Thread):
                 self.fila.put(("log", "Revisão interrompida por você."))
                 return
 
-            self.completo = True
             recuperados = len(self.usuarios) - antes
             self._progresso()
             self.fila.put(("log", f"Revisão concluída: {recuperados} nome(s) a mais. "
                                   f"Total: {len(self.usuarios)}."))
+
+            faltando = self._faltando()
+            if faltando is not None and faltando > self._tolerancia():
+                # Faltou gente demais: o Instagram parou de mandar a lista
+                self.completo = False
+                self.fila.put(("log", f"Coletados {len(self.usuarios)} de {self.esperado}: o site "
+                                      "parou de enviar a lista antes do fim. Isso costuma "
+                                      "acontecer quando o Instagram limita acessos seguidos. "
+                                      "Espere uns 15 minutos e colete de novo."))
+            else:
+                self.completo = True
+                if faltando:
+                    self.fila.put(("log", f"Coletados {len(self.usuarios)} de {self.esperado}. "
+                                          f"A diferença de {faltando} costuma ser de contas "
+                                          "desativadas ou suspensas, que o perfil conta mas a "
+                                          "lista não mostra."))

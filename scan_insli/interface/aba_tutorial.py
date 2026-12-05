@@ -49,8 +49,13 @@ PROBLEMAS = [
      "Escolha a aba manualmente no campo \"Aba com a lista\"."),
     ("\"Não encontrei uma lista rolável\"",
      "Confira se a janela da lista está aberta e visível, e tente de novo."),
-    ("A coleta termina cedo demais",
-     "A internet pode estar lenta. Feche e abra a lista de novo e repita a coleta."),
+    ("\"O site parou de enviar a lista antes do fim\"",
+     "O Instagram às vezes segura a lista quando acha que houve acessos demais. O app tenta "
+     "destravar sozinho por alguns minutos; se não der, espere uns 15 minutos e colete de novo. "
+     "Coletas assim ficam marcadas como parciais para não gerar falsos \"saíram\"."),
+    ("Faltam poucas pessoas em relação ao número do perfil",
+     "Normal: o número do perfil conta contas desativadas ou suspensas, que a lista não mostra. "
+     "O app avisa no registro quando a diferença é desse tipo."),
     ("O Windows mostrou \"O Windows protegeu o computador\"",
      "Acontece com programas sem assinatura digital. Clique em \"Mais informações\" e "
      "\"Executar assim mesmo\" se você baixou o app de quem confia."),

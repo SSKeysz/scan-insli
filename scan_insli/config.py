@@ -68,6 +68,10 @@ PAUSA_REVISAO_MAX = 0.9
 ROLAGEM_MIN = 0.35
 ROLAGEM_MAX = 0.60
 
+# Quando a lista "empaca" antes do total que o perfil mostra, o app cutuca a
+# lista e espera estes tempos (segundos), um de cada vez, antes de desistir.
+ESPERAS_DESTRAVAR = (5, 10, 20, 30, 45, 60)
+
 # Rolagens seguidas no fim da lista sem nomes novos até considerar terminado.
 # Aumente se a internet for lenta e a lista demorar para carregar.
 TENTATIVAS_SEM_NOVOS = 6
