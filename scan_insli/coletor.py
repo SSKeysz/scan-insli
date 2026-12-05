@@ -118,6 +118,7 @@ JS_CONTADOR = """
 (() => {
     const alvo = '%s';
     const palavras = alvo === 'followers' ? ['seguidores', 'followers'] : ['seguindo', 'following'];
+    const outras = alvo === 'followers' ? ['seguindo', 'following'] : ['seguidores', 'followers'];
     const dialogo = document.querySelector('[role="dialog"]');
     const textos = [];
     const comTitulo = (el) => {
@@ -139,6 +140,10 @@ JS_CONTADOR = """
         if (!t || t.length > 40 || !/[0-9]/.test(t)) continue;
         const tl = t.toLowerCase();
         if (!palavras.some(p => tl.includes(p))) continue;
+        // Bloco que contém os DOIS contadores ("56 seguidores 52 seguindo") é
+        // ambíguo: os números escondidos dentro dele podem ser do outro tipo.
+        // Só usa blocos que falam apenas da lista que está sendo coletada.
+        if (outras.some(p => tl.includes(p))) continue;
         comTitulo(el);
         textos.push(t);
     }
