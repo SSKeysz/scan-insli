@@ -76,13 +76,23 @@ JS_LER = """
         const t = (el.textContent || '').trim();
         if (!pareceUsuario.test(t) || conhecidos.has(t)) continue;
         if (fotos.some(a => (a || '').toLowerCase().includes(t))) continue;
-        // sobe até a "linha" da lista para registrar como ela foi montada
+        // sobe até a "linha" da lista
         let linha = el;
         while (linha.parentElement && linha.parentElement !== raiz
                && (linha.parentElement.textContent || '').length < 250) {
             linha = linha.parentElement;
         }
-        suspeitos.push({texto: t, html: linha.outerHTML.slice(0, 2500)});
+        // Linha que já tem link de perfil ou foto de perfil já foi lida: o texto
+        // é só o nome de exibição da pessoa, não um perfil perdido.
+        if (linha.querySelector('a[href], img[alt]')) continue;
+        // HTML enxuto (sem classes/estilos/endereços de imagem) para diagnóstico
+        const copia = linha.cloneNode(true);
+        for (const e of [copia, ...copia.querySelectorAll('*')]) {
+            for (const at of ['class', 'style', 'src', 'srcset', 'crossorigin', 'draggable']) {
+                e.removeAttribute(at);
+            }
+        }
+        suspeitos.push({texto: t, html: copia.outerHTML.slice(0, 3000)});
     }
     return {links, fotos, suspeitos};
 })()
@@ -102,14 +112,35 @@ JS_ROLAR = """
 
 
 # Textos dos contadores do perfil ("785 seguidores"). %s = followers/following
+# Procura no link do contador e, se o site não usar link, em qualquer texto curto
+# fora da janela da lista que tenha número + "seguidores"/"seguindo".
 JS_CONTADOR = """
 (() => {
+    const alvo = '%s';
+    const palavras = alvo === 'followers' ? ['seguidores', 'followers'] : ['seguindo', 'following'];
+    const dialogo = document.querySelector('[role="dialog"]');
     const textos = [];
+    const comTitulo = (el) => {
+        for (const s of el.querySelectorAll('[title]')) {
+            const t = s.getAttribute('title') || '';
+            if (/[0-9]/.test(t)) textos.push(t + ' ' + palavras[0]);
+        }
+    };
     for (const a of document.querySelectorAll('a[href]')) {
-        const h = a.getAttribute('href') || '';
-        if (!/\\/%s\\/?$/.test(h)) continue;
-        for (const s of a.querySelectorAll('[title]')) textos.push(s.getAttribute('title'));
-        textos.push(a.textContent || '');
+        const h = (a.getAttribute('href') || '').split('?')[0];
+        if (h.endsWith('/' + alvo + '/') || h.endsWith('/' + alvo)) {
+            comTitulo(a);
+            textos.push((a.textContent || '') + ' ' + palavras[0]);
+        }
+    }
+    for (const el of document.querySelectorAll('a, button, [role="button"], [role="link"], li, span, div')) {
+        if (dialogo && dialogo.contains(el)) continue;
+        const t = (el.textContent || '').trim();
+        if (!t || t.length > 40 || !/[0-9]/.test(t)) continue;
+        const tl = t.toLowerCase();
+        if (!palavras.some(p => tl.includes(p))) continue;
+        comTitulo(el);
+        textos.push(t);
     }
     return textos;
 })()
@@ -146,6 +177,20 @@ JS_IR_AO_FIM = """
     return true;
 })()
 """
+
+
+# Número seguido da palavra do tipo certo. Separado por tipo para que, num
+# trecho como "785 seguidores 52 seguindo", cada lista pegue o SEU número.
+_PALAVRAS_CONTADOR = {
+    "followers": "seguidores|followers",
+    "following": "seguindo|following",
+}
+
+
+def _regex_contador(alvo):
+    return re.compile(
+        r"(\d[\d.,]*(?:\s*(?:mil|mi|k|m)\b)?)\s*(?:" + _PALAVRAS_CONTADOR[alvo] + r")",
+        re.IGNORECASE)
 
 
 def interpretar_contagem(texto):
@@ -253,9 +298,11 @@ class Coletor(threading.Thread):
             textos = aba.avaliar(JS_CONTADOR % self.tipo["url"]) or []
         except Exception:
             return
+        regex = _regex_contador(self.tipo["url"])
         aproximado = None
         for texto in textos:
-            lido = interpretar_contagem(texto)
+            casou = regex.search(texto or "")
+            lido = interpretar_contagem(casou.group(1)) if casou else None
             if lido and lido[1]:
                 self.esperado, self.esperado_exato = lido
                 return
@@ -306,6 +353,10 @@ class Coletor(threading.Thread):
 
     def _relatorio_diagnostico(self):
         """Informa no registro de onde vieram os nomes e salva os casos estranhos."""
+        if self.usuarios:
+            self.fila.put(("log", f"Fontes: {len(self.por_link)} nome(s) pelo link, "
+                                  f"{len(self.por_foto)} pela foto de perfil, "
+                                  f"{len(self.usuarios)} no total."))
         so_foto = self.por_foto - self.por_link
         if so_foto:
             self.fila.put(("log", f"{len(so_foto)} nome(s) achado(s) só pela foto de perfil "
@@ -376,11 +427,18 @@ class Coletor(threading.Thread):
 
                 if sem_novos >= config.TENTATIVAS_SEM_NOVOS:
                     faltando = self._faltando()
-                    # Sem total conhecido: tenta destravar 2 vezes por garantia.
-                    # Com total: insiste enquanto faltar mais que a tolerância.
-                    insistir = (faltando is None and len(esperas) > len(config.ESPERAS_DESTRAVAR) - 2) \
-                        or (faltando is not None and faltando > self._tolerancia())
-                    if insistir and esperas:
+                    # Quantas vezes tentar destravar:
+                    #   faltando muita gente -> todas as esperas da configuração
+                    #   faltando poucos, ou total desconhecido -> 2 tentativas
+                    #   lista completa -> nenhuma
+                    if faltando is None or 0 < faltando <= self._tolerancia():
+                        limite = 2
+                    elif faltando > self._tolerancia():
+                        limite = len(config.ESPERAS_DESTRAVAR)
+                    else:
+                        limite = 0
+                    feitas = len(config.ESPERAS_DESTRAVAR) - len(esperas)
+                    if feitas < limite and esperas:
                         espera = esperas.pop(0)
                         quanto = f" de {self.esperado}" if self.esperado else ""
                         self.fila.put(("log", f"A lista parou em {len(self.usuarios)}{quanto}. "
