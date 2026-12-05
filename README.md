@@ -24,6 +24,9 @@ scan-insli/
 │   ├── coletor.py             # rola a lista e junta os nomes (thread)
 │   ├── dados.py               # salva/carrega JSON e compara listas
 │   ├── relatorios.py          # exporta TXT e PDF
+│   ├── assets/
+│   │   ├── icone.ico          # ícone do .exe e da janela
+│   │   └── logo.png           # logo do cabeçalho e dos PDFs
 │   └── interface/
 │       ├── app.py             # janela principal com as 3 abas
 │       ├── tema.py            # cores, fontes e componentes do visual
@@ -70,8 +73,12 @@ tag `v2.0.0` e publique). O workflow anexa o `.exe` e o `.sha256` na Release, nu
 link fixo que você pode compartilhar.
 
 ### Sobre o ícone
-O `.exe` é compilado com `--icon NONE`, então não tem logo: o Windows mostra o
-ícone padrão de programa. A janela do app também usa esse mesmo ícone padrão.
+A logo fica em `scan_insli/assets/`: `icone.ico` é o ícone do `.exe` e da janela,
+e `logo.png` aparece no cabeçalho do app e dos PDFs. Para trocar a logo, substitua
+esses dois arquivos mantendo os nomes.
+
+> Se o Windows continuar mostrando o ícone antigo depois de baixar a versão nova,
+> é o cache de ícones dele: renomeie o arquivo ou reinicie o computador.
 
 ---
 
