@@ -43,9 +43,14 @@ CHANCE_PAUSA_LONGA = 0.10
 PAUSA_LONGA_MIN = 4.0
 PAUSA_LONGA_MAX = 8.0
 
-# Quanto rolar por vez (fração da altura visível da lista).
-ROLAGEM_MIN = 0.55
-ROLAGEM_MAX = 0.90
+# Pausas mais curtas na revisão final (subindo a lista; nada novo é carregado).
+PAUSA_REVISAO_MIN = 0.4
+PAUSA_REVISAO_MAX = 0.9
+
+# Quanto rolar por vez (fração da altura visível da lista). Passos menores
+# deixam cada nome passar por mais de uma leitura, evitando pular alguém.
+ROLAGEM_MIN = 0.35
+ROLAGEM_MAX = 0.60
 
 # Rolagens seguidas no fim da lista sem nomes novos até considerar terminado.
 # Aumente se a internet for lenta e a lista demorar para carregar.
