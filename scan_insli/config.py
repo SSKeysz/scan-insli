@@ -5,6 +5,8 @@ Tudo que você talvez queira ajustar (pausas, pastas, porta do navegador)
 fica concentrado aqui.
 """
 
+import os
+import sys
 from pathlib import Path
 
 from . import APP_NOME
@@ -12,15 +14,29 @@ from . import APP_NOME
 # -----------------------------------------------------------------------------
 # PASTAS
 # -----------------------------------------------------------------------------
-# Os dados ficam na pasta do usuário (ex: C:\Users\Fulano\Scan Insli), e não ao
-# lado do .exe. Assim o app funciona mesmo se o .exe estiver em Downloads ou
-# numa pasta sem permissão de escrita.
-PASTA_BASE = Path.home() / APP_NOME
+# No Windows tudo fica escondido no AppData, longe dos seus documentos:
+#   %APPDATA%\Scan Insli\dados          -> listas salvas (JSON)       [Roaming]
+#   %LOCALAPPDATA%\Scan Insli\navegador -> perfil/login do navegador  [Local]
+# O perfil do navegador é grande e fica no "Local" porque não deve ir junto
+# com sincronizações de conta do Windows. Em outros sistemas: ~/.local/share.
+
+
+def _pasta_do_sistema(variavel):
+    if sys.platform.startswith("win") and os.environ.get(variavel):
+        return Path(os.environ[variavel]) / APP_NOME
+    return Path.home() / ".local" / "share" / APP_NOME
+
+
+PASTA_BASE = _pasta_do_sistema("APPDATA")
 PASTA_DADOS = PASTA_BASE / "dados"
 
 # Perfil separado do navegador usado pelo app. Por ser separado, ele abre
 # mesmo que o seu Chrome normal já esteja aberto, e o login fica salvo aqui.
-PASTA_PERFIL_NAVEGADOR = PASTA_BASE / "perfil-navegador"
+PASTA_PERFIL_NAVEGADOR = _pasta_do_sistema("LOCALAPPDATA") / "navegador"
+
+# Pasta usada até a versão 2.1 (C:\Users\Fulano\Scan Insli). Se existir, o app
+# move o conteúdo dela para as pastas novas ao abrir (veja migracao.py).
+PASTA_ANTIGA = Path.home() / APP_NOME
 
 # -----------------------------------------------------------------------------
 # NAVEGADOR

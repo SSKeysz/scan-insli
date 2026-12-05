@@ -15,14 +15,16 @@ PASSOS = [
      "salvo para as próximas vezes. Seu Chrome normal pode continuar aberto."),
     ("Deixe a lista aberta",
      "Entre no perfil e clique em Seguidores ou Seguindo para abrir a janela com a lista. "
-     "Deixe o navegador visível na tela (não minimize) e não feche a lista durante a coleta."),
+     "Não feche a lista nem o navegador durante a coleta."),
     ("Selecione o tipo certo",
      "No passo 2, escolha Seguidores ou Seguindo, igual à lista que está aberta. É isso que "
      "garante que as duas listas nunca se misturem. Se o endereço da página indicar a outra "
      "lista, o app avisa antes de começar."),
     ("Inicie e aguarde a coleta",
      "Clique em \"Iniciar coleta\". O app rola a lista sozinho, com pausas aleatórias, e para "
-     "quando chega ao fim. Listas grandes podem levar vários minutos. Use \"Parar\" se precisar "
+     "quando chega ao fim. Enquanto isso você pode continuar usando o PC: o app não mexe no seu "
+     "mouse nem no teclado, e o navegador pode ficar atrás de outras janelas. Se ele for "
+     "minimizado, o app reabre a janela para não perder nomes. Use \"Parar\" se precisar "
      "interromper; nesse caso a lista pode ser salva como parcial."),
     ("Confira os resultados",
      "Na aba Resultado, o app compara sozinho as duas coletas mais recentes de cada tipo: quem "

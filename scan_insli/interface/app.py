@@ -5,6 +5,7 @@ Janela principal do Scan Insli: cabeçalho com a logo + 3 abas.
 import customtkinter as ctk
 
 from .. import APP_NOME, VERSAO
+from ..migracao import migrar_pasta_antiga
 from . import tema
 from .aba_escanear import AbaEscanear
 from .aba_resultado import AbaResultado
@@ -22,6 +23,8 @@ class App(ctk.CTk):
         self.geometry("1100x800")
         self.minsize(980, 700)
         tema.aplicar_icone(self)
+        # Move os dados da pasta antiga (até a v2.1) para o AppData, antes de ler
+        aviso_migracao = migrar_pasta_antiga()
 
         self._cabecalho().pack(fill="x", padx=32, pady=(22, 14))
         tema.BarraDegrade(self, altura=2).pack(fill="x", padx=32)
@@ -50,6 +53,8 @@ class App(ctk.CTk):
         for aba in (self.aba_escanear, self.aba_resultado, self.aba_tutorial):
             aba.pack(fill="both", expand=True, padx=8, pady=(12, 0))
 
+        if aviso_migracao:
+            self.aba_escanear._log(aviso_migracao)
         self.protocol("WM_DELETE_WINDOW", self._fechar)
 
     @staticmethod

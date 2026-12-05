@@ -19,7 +19,7 @@ import threading
 
 from . import config
 from .dados import extrair_usuarios
-from .navegador import SessaoAba, ativar_aba
+from .navegador import SessaoAba, ativar_aba, restaurar_janela
 
 # Caminhos de um nível só ("/algo/"), usados para avisar sobre links ignorados
 _REGEX_UM_NIVEL = re.compile(r"^(?:https?://[^/]+)?/([^/?#]+)/?(?:[?#].*)?$")
@@ -86,6 +86,7 @@ class Coletor(threading.Thread):
         self.ignorados = set()   # links de um nível que não viraram nome (diagnóstico)
         self.completo = False
         self.rolagens = 0
+        self._avisou_escondida = False
 
     def parar(self):
         """Pedido de parada vindo do botão 'Parar'."""
@@ -112,6 +113,24 @@ class Coletor(threading.Thread):
         novos = encontrados - self.usuarios
         self.usuarios |= novos
         return len(novos)
+
+    def _garantir_visivel(self, aba):
+        """
+        Página escondida (janela minimizada ou outra aba na frente) não carrega
+        nomes novos. Nesse caso, traz a aba de volta e desminimiza a janela.
+        Janela só coberta por outros programas continua funcionando normalmente.
+        """
+        if aba.visivel():
+            return
+        ativar_aba(self.info_aba)
+        restaurar_janela(self.info_aba)
+        aba.manter_ativa()
+        if not self._avisou_escondida:
+            self._avisou_escondida = True
+            self.fila.put(("log", "O navegador foi minimizado ou trocou de aba; reabri a lista "
+                                  "para não perder nomes. Pode deixar a janela atrás de outras, "
+                                  "só não minimize."))
+        self._parar.wait(1.5)
 
     def _rolar(self, aba, fracao):
         """Rola; se a página recriou a lista, marca de novo. None = lista sumiu."""
@@ -142,8 +161,10 @@ class Coletor(threading.Thread):
                            self.info_aba.get("url", "")))
 
     def _coletar(self):
-        ativar_aba(self.info_aba)   # aba em segundo plano carrega a lista devagar
+        ativar_aba(self.info_aba)        # aba em segundo plano carrega a lista devagar
+        restaurar_janela(self.info_aba)  # janela minimizada não carrega nada
         with SessaoAba(self.info_aba) as aba:
+            aba.manter_ativa()           # continua ativa mesmo com você usando o PC
             if not aba.avaliar(JS_MARCAR_CAIXA_DA_LISTA):
                 self.fila.put(("log", "Não encontrei uma lista rolável nessa aba. "
                                       "Confira se a janela da lista está aberta."))
@@ -154,6 +175,7 @@ class Coletor(threading.Thread):
             # 1) DESCIDA: rola até o fim, lendo a cada passo
             sem_novos = 0
             while not self._parar.is_set():
+                self._garantir_visivel(aba)
                 novos = self._ler(aba)
                 resultado = self._rolar(aba, random.uniform(config.ROLAGEM_MIN,
                                                             config.ROLAGEM_MAX))
@@ -176,6 +198,7 @@ class Coletor(threading.Thread):
             antes = len(self.usuarios)
             self.fila.put(("log", f"Fim da lista ({antes} nomes). Revisando de baixo para cima..."))
             while not self._parar.is_set():
+                self._garantir_visivel(aba)
                 self._ler(aba)
                 resultado = self._rolar(aba, -random.uniform(config.ROLAGEM_MIN,
                                                              config.ROLAGEM_MAX))

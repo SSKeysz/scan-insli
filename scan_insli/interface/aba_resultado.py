@@ -48,7 +48,13 @@ def avisar_exportado(caminho):
 # =============================================================================
 
 class SecaoComparacao(ctk.CTkFrame):
-    """Cartão com seletores de datas, números e listas de quem entrou/saiu."""
+    """
+    Cartão com seletores de datas, números e listas de quem entrou/saiu.
+
+    Os elementos da tela são criados uma vez só e depois apenas atualizados
+    (trocar texto é muito mais leve que destruir e recriar), o que evita
+    travadinhas ao trocar de aba ou de data.
+    """
 
     def __init__(self, master, chave_tipo):
         super().__init__(master, fg_color=tema.CARTAO, corner_radius=18, border_width=0)
@@ -73,8 +79,58 @@ class SecaoComparacao(ctk.CTkFrame):
         self.menu_atual = tema.menu_opcoes(seletores, ["—"], self._comparar, width=285)
         self.menu_atual.pack(side="left")
 
-        self.corpo = ctk.CTkFrame(self, fg_color="transparent")
-        self.corpo.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+        corpo = ctk.CTkFrame(self, fg_color="transparent")
+        corpo.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+        self._montar_aviso(corpo)
+        self._montar_resultado(corpo)
+
+    # --- montagem (uma vez só) ------------------------------------------------
+
+    def _montar_aviso(self, master):
+        self.painel_aviso = ctk.CTkFrame(master, fg_color=tema.CARTAO_2, corner_radius=12)
+        self.aviso_titulo = ctk.CTkLabel(self.painel_aviso, text="", font=tema.fonte(14, "bold"),
+                                         text_color=tema.AMARELO, anchor="w")
+        self.aviso_titulo.pack(anchor="w", padx=16, pady=(14, 2))
+        self.aviso_detalhe = ctk.CTkLabel(self.painel_aviso, text="", font=tema.fonte(13),
+                                          text_color=tema.TEXTO_SUAVE, anchor="w")
+        self.aviso_detalhe.pack(anchor="w", padx=16, pady=(0, 14))
+
+    def _montar_resultado(self, master):
+        self.painel_resultado = ctk.CTkFrame(master, fg_color="transparent")
+
+        self.rotulo_parcial = ctk.CTkLabel(self.painel_resultado, text="",
+                                           font=tema.fonte(12, "bold"), text_color=tema.AMARELO,
+                                           anchor="w", justify="left", wraplength=900)
+
+        self.numeros = ctk.CTkFrame(self.painel_resultado, fg_color="transparent")
+        self.numeros.pack(fill="x", pady=(0, 12))
+        self.valores = {}
+        for i, titulo in enumerate(("Antes", "Agora", "Diferença", "Entraram", "Saíram")):
+            self.numeros.grid_columnconfigure(i, weight=1, uniform="numeros")
+            bloco = ctk.CTkFrame(self.numeros, fg_color=tema.CARTAO_2, corner_radius=14)
+            bloco.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
+            ctk.CTkLabel(bloco, text=titulo.upper(), font=tema.fonte(11, "bold"),
+                         text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=16, pady=(12, 0))
+            valor = ctk.CTkLabel(bloco, text="0", font=tema.fonte(26, "bold"),
+                                 text_color=tema.TEXTO)
+            valor.pack(anchor="w", padx=16, pady=(0, 12))
+            self.valores[titulo] = valor
+
+        listas = ctk.CTkFrame(self.painel_resultado, fg_color="transparent")
+        listas.pack(fill="both", expand=True)
+        listas.grid_columnconfigure((0, 1), weight=1, uniform="listas")
+        self.titulos_listas, self.caixas = [], []
+        for coluna, cor in enumerate((tema.VERDE, tema.VERMELHO)):
+            margem = (0 if coluna == 0 else 8, 0)
+            titulo = ctk.CTkLabel(listas, text="", font=tema.fonte(14, "bold"),
+                                  text_color=cor, anchor="w")
+            titulo.grid(row=0, column=coluna, sticky="w", padx=margem)
+            caixa = tema.caixa_texto(listas, height=170)
+            caixa.grid(row=1, column=coluna, sticky="nsew", pady=(4, 0), padx=margem)
+            self.titulos_listas.append(titulo)
+            self.caixas.append(caixa)
+
+    # --- dados ----------------------------------------------------------------
 
     def recarregar(self):
         """Relê os arquivos e compara as duas coletas mais recentes."""
@@ -118,51 +174,37 @@ class SecaoComparacao(ctk.CTkFrame):
         self.comparacao = comparar(self.chave, anterior, atual)
         self._mostrar(self.comparacao)
 
-    # --- desenho --------------------------------------------------------------
-
-    def _limpar(self):
-        for filho in self.corpo.winfo_children():
-            filho.destroy()
+    # --- exibição (só atualiza o que já existe) -------------------------------
 
     def _aviso(self, titulo, detalhe):
-        self._limpar()
-        caixa = ctk.CTkFrame(self.corpo, fg_color=tema.CARTAO_2, corner_radius=12)
-        caixa.pack(fill="x")
-        ctk.CTkLabel(caixa, text="ⓘ  " + titulo, font=tema.fonte(14, "bold"),
-                     text_color=tema.AMARELO, anchor="w").pack(anchor="w", padx=16, pady=(14, 2))
-        ctk.CTkLabel(caixa, text=detalhe, font=tema.fonte(13), text_color=tema.TEXTO_SUAVE,
-                     anchor="w").pack(anchor="w", padx=16, pady=(0, 14))
+        self.painel_resultado.pack_forget()
+        self.aviso_titulo.configure(text="ⓘ  " + titulo)
+        self.aviso_detalhe.configure(text=detalhe)
+        self.painel_aviso.pack(fill="x")
 
     def _mostrar(self, c):
-        self._limpar()
-        for aviso in c.avisos:
-            ctk.CTkLabel(self.corpo, text="⚠  " + aviso, font=tema.fonte(12, "bold"),
-                         text_color=tema.AMARELO, anchor="w", justify="left",
-                         wraplength=900).pack(anchor="w", pady=(0, 6))
+        self.painel_aviso.pack_forget()
 
-        numeros = ctk.CTkFrame(self.corpo, fg_color="transparent")
-        numeros.pack(fill="x", pady=(0, 12))
+        if c.avisos:
+            self.rotulo_parcial.configure(text="\n".join("⚠  " + a for a in c.avisos))
+            self.rotulo_parcial.pack(anchor="w", pady=(0, 6), before=self.numeros)
+        else:
+            self.rotulo_parcial.pack_forget()
+
         cor_dif = tema.VERDE if c.diferenca > 0 else tema.VERMELHO if c.diferenca < 0 else tema.TEXTO
-        blocos = [("Antes", c.total_antes, tema.TEXTO), ("Agora", c.total_depois, tema.TEXTO),
-                  ("Diferença", c.diferenca_texto, cor_dif),
-                  ("Entraram", len(c.entraram), tema.VERDE), ("Saíram", len(c.sairam), tema.VERMELHO)]
-        for i, (titulo, valor, cor) in enumerate(blocos):
-            numeros.grid_columnconfigure(i, weight=1, uniform="numeros")
-            tema.bloco_numero(numeros, titulo, valor, cor).grid(
-                row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
+        for titulo, valor, cor in (("Antes", c.total_antes, tema.TEXTO),
+                                   ("Agora", c.total_depois, tema.TEXTO),
+                                   ("Diferença", c.diferenca_texto, cor_dif),
+                                   ("Entraram", len(c.entraram), tema.VERDE),
+                                   ("Saíram", len(c.sairam), tema.VERMELHO)):
+            self.valores[titulo].configure(text=str(valor), text_color=cor)
 
-        listas = ctk.CTkFrame(self.corpo, fg_color="transparent")
-        listas.pack(fill="both", expand=True)
-        listas.grid_columnconfigure((0, 1), weight=1, uniform="listas")
-        for coluna, (titulo, nomes, cor) in enumerate(
-                [("Entraram", c.entraram, tema.VERDE), ("Saíram", c.sairam, tema.VERMELHO)]):
-            ctk.CTkLabel(listas, text=f"{titulo} ({len(nomes)})", font=tema.fonte(14, "bold"),
-                         text_color=cor, anchor="w").grid(
-                row=0, column=coluna, sticky="w", padx=(0 if coluna == 0 else 8, 0))
-            caixa = tema.caixa_texto(listas, height=170)
-            caixa.grid(row=1, column=coluna, sticky="nsew", pady=(4, 0),
-                       padx=(0 if coluna == 0 else 8, 0 if coluna == 1 else 0))
+        for titulo, caixa, (nome, nomes) in zip(self.titulos_listas, self.caixas,
+                                                (("Entraram", c.entraram), ("Saíram", c.sairam))):
+            titulo.configure(text=f"{nome} ({len(nomes)})")
             tema.preencher_caixa(caixa, [f"@{n}" for n in nomes] or ["(ninguém)"])
+
+        self.painel_resultado.pack(fill="both", expand=True)
 
 
 # =============================================================================
@@ -188,7 +230,7 @@ class AbaResultado(ctk.CTkFrame):
                             width=130).pack(side="right")
         tema.botao_secundario(barra, "Relatório TXT", lambda: self.exportar_relatorio("txt"),
                               width=130).pack(side="right", padx=8)
-        tema.botao_secundario(barra, "↻  Atualizar", self.recarregar,
+        tema.botao_secundario(barra, "↻  Atualizar", lambda: self.recarregar(forcar=True),
                               width=110).pack(side="right")
 
         rolagem = ctk.CTkScrollableFrame(self, fg_color="transparent",
@@ -196,12 +238,13 @@ class AbaResultado(ctk.CTkFrame):
                                          scrollbar_button_hover_color=tema.ACENTO)
         rolagem.pack(fill="both", expand=True)
 
+        self._assinatura = ()   # estado dos arquivos na última leitura
         self.secoes = [SecaoComparacao(rolagem, chave) for chave in TIPOS]
         for secao in self.secoes:
             secao.pack(fill="x", pady=(0, 14), padx=(0, 6))
 
         self._cartao_lista_do_dia(rolagem).pack(fill="x", pady=(0, 6), padx=(0, 6))
-        self.recarregar()
+        self.recarregar(forcar=True)
 
     def _cartao_lista_do_dia(self, master):
         c = tema.cartao(master)
@@ -222,7 +265,24 @@ class AbaResultado(ctk.CTkFrame):
 
     # --- ações ----------------------------------------------------------------
 
-    def recarregar(self):
+    @staticmethod
+    def _assinatura_arquivos():
+        """Nomes, datas de modificação e tamanhos dos JSON: muda se algo mudou."""
+        try:
+            return tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size)
+                                for p in PASTA_DADOS.glob("*.json")))
+        except OSError:
+            return None
+
+    def recarregar(self, forcar=False):
+        """
+        Atualiza as comparações. Sem 'forcar', só refaz se algum arquivo mudou
+        (assim trocar de aba é instantâneo e mantém as datas que você escolheu).
+        """
+        assinatura = self._assinatura_arquivos()
+        if not forcar and assinatura is not None and assinatura == self._assinatura:
+            return
+        self._assinatura = assinatura
         for secao in self.secoes:
             secao.recarregar()
         self.mapa_dias = mapa_rotulos(todas_varreduras(), com_tipo=True)

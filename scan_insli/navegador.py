@@ -72,6 +72,12 @@ def abrir_navegador():
             f"--user-data-dir={PASTA_PERFIL_NAVEGADOR}",
             "--no-first-run",
             "--no-default-browser-check",
+            # Não "congelar" a página quando a janela fica atrás de outras ou
+            # perde o foco: assim a coleta continua enquanto você usa o PC.
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+            "--disable-renderer-backgrounding",
+            "--disable-features=CalculateNativeWinOcclusion",
             URL_INICIAL,
         ],
         stdout=subprocess.DEVNULL,
@@ -110,6 +116,40 @@ def ativar_aba(info_aba):
         pass  # não é crítico: a coleta tenta mesmo assim
 
 
+def _comando_navegador(metodo, parametros=None):
+    """Envia um comando ao navegador como um todo (não a uma aba)."""
+    with _abridor.open(f"{ENDERECO}/json/version", timeout=3) as resposta:
+        url_ws = json.load(resposta)["webSocketDebuggerUrl"]
+    ws = websocket.create_connection(url_ws, timeout=5, suppress_origin=True)
+    try:
+        ws.send(json.dumps({"id": 1, "method": metodo, "params": parametros or {}}))
+        while True:
+            mensagem = json.loads(ws.recv())
+            if mensagem.get("id") == 1:
+                if "error" in mensagem:
+                    raise RuntimeError(mensagem["error"].get("message"))
+                return mensagem.get("result", {})
+    finally:
+        ws.close()
+
+
+def restaurar_janela(info_aba):
+    """
+    Se a janela do navegador estiver minimizada, volta ao tamanho normal.
+    Janela minimizada não carrega nomes novos na lista. Devolve True se
+    precisou restaurar.
+    """
+    try:
+        janela = _comando_navegador("Browser.getWindowForTarget", {"targetId": info_aba["id"]})
+        if janela.get("bounds", {}).get("windowState") != "minimized":
+            return False
+        _comando_navegador("Browser.setWindowBounds", {
+            "windowId": janela["windowId"], "bounds": {"windowState": "normal"}})
+        return True
+    except Exception:
+        return False
+
+
 class SessaoAba:
     """Conexão com uma aba: permite executar JavaScript e ler o resultado."""
 
@@ -120,25 +160,45 @@ class SessaoAba:
         )
         self._proximo_id = 0
 
-    def avaliar(self, expressao):
-        """Executa uma expressão JavaScript na página e devolve o valor."""
+    def comando(self, metodo, parametros=None):
+        """Envia um comando do DevTools Protocol para a aba e devolve o resultado."""
         self._proximo_id += 1
         meu_id = self._proximo_id
-        self._ws.send(json.dumps({
-            "id": meu_id,
-            "method": "Runtime.evaluate",
-            "params": {"expression": expressao, "returnByValue": True},
-        }))
+        self._ws.send(json.dumps({"id": meu_id, "method": metodo, "params": parametros or {}}))
         while True:  # ignora eventos até chegar a resposta com o nosso id
             mensagem = json.loads(self._ws.recv())
             if mensagem.get("id") == meu_id:
                 break
         if "error" in mensagem:
             raise RuntimeError(mensagem["error"].get("message", "erro do navegador"))
-        resultado = mensagem["result"]
+        return mensagem.get("result", {})
+
+    def avaliar(self, expressao):
+        """Executa uma expressão JavaScript na página e devolve o valor."""
+        resultado = self.comando("Runtime.evaluate",
+                                 {"expression": expressao, "returnByValue": True})
         if "exceptionDetails" in resultado:
             raise RuntimeError("Erro ao executar o script na página.")
         return resultado["result"].get("value")
+
+    def manter_ativa(self):
+        """
+        Faz a página agir como se estivesse em foco e ativa, mesmo com você
+        usando outras janelas. Se o navegador não aceitar, segue sem isso.
+        """
+        for metodo, parametros in (("Emulation.setFocusEmulationEnabled", {"enabled": True}),
+                                   ("Page.setWebLifecycleState", {"state": "active"})):
+            try:
+                self.comando(metodo, parametros)
+            except Exception:
+                pass
+
+    def visivel(self):
+        """False quando a página está escondida (janela minimizada ou outra aba na frente)."""
+        try:
+            return self.avaliar("document.visibilityState") != "hidden"
+        except Exception:
+            return True
 
     def fechar(self):
         try:

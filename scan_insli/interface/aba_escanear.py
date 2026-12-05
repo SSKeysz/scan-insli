@@ -3,6 +3,7 @@ Aba "Escanear": abre o navegador, escolhe o tipo de lista e faz a coleta.
 """
 
 import queue
+import threading
 from datetime import datetime
 from tkinter import messagebox
 
@@ -16,6 +17,7 @@ from ..navegador import (NavegadorIndisponivel, abrir_navegador, escolher_aba_au
 from . import tema
 
 AUTOMATICO = "Automático (recomendado)"
+TEXTO_INICIAR = "▶  Iniciar coleta"
 NOMES_PARA_CHAVE = {tipo["nome"]: chave for chave, tipo in TIPOS.items()}
 
 
@@ -28,6 +30,8 @@ class AbaEscanear(ctk.CTkFrame):
         self.coletor = None
         self.tipo_escolhido = None
         self.abas_por_rotulo = {}
+        self._verificando = False   # evita duas verificações ao mesmo tempo
+        self._preparando = False    # procurando a aba da lista antes de coletar
 
         self.grid_columnconfigure((0, 1), weight=1, uniform="colunas")
         self.grid_rowconfigure(1, weight=1)
@@ -101,7 +105,7 @@ class AbaEscanear(ctk.CTkFrame):
         self.botao_parar = tema.botao_perigo(topo, "■  Parar", self.parar, width=120,
                                              state="disabled")
         self.botao_parar.pack(side="right")
-        self.botao_iniciar = tema.botao_primario(topo, "▶  Iniciar coleta", self.iniciar,
+        self.botao_iniciar = tema.botao_primario(topo, TEXTO_INICIAR, self.iniciar,
                                                  width=180)
         self.botao_iniciar.pack(side="right", padx=(0, 10))
 
@@ -161,10 +165,27 @@ class AbaEscanear(ctk.CTkFrame):
         self.after(2500, self.verificar_conexao)
 
     def verificar_conexao(self):
-        """Atualiza o indicador de conexão e a lista de abas."""
-        try:
-            abas = listar_abas()
-        except NavegadorIndisponivel:
+        """
+        Consulta o navegador numa thread separada (a interface não trava se o
+        navegador demorar a responder). O resultado chega pela fila.
+        """
+        if self._verificando:
+            return
+        self._verificando = True
+
+        def tarefa():
+            try:
+                abas = listar_abas()
+            except NavegadorIndisponivel:
+                abas = None
+            self.fila.put(("abas", abas))
+
+        threading.Thread(target=tarefa, daemon=True).start()
+
+    def _atualizar_abas(self, abas):
+        """Atualiza o indicador de conexão e o menu de abas (thread principal)."""
+        self._verificando = False
+        if abas is None:
             self.rotulo_status.configure(text="●  Navegador não conectado",
                                          text_color=tema.VERMELHO)
             self.abas_por_rotulo = {}
@@ -188,7 +209,7 @@ class AbaEscanear(ctk.CTkFrame):
             text_color=tema.VERDE)
 
     def _verificar_periodicamente(self):
-        if self.coletor is None:
+        if self.coletor is None and not self._preparando:
             self.verificar_conexao()
         self.after(5000, self._verificar_periodicamente)
 
@@ -200,6 +221,9 @@ class AbaEscanear(ctk.CTkFrame):
             text_color=tema.VERDE)
 
     def iniciar(self):
+        """Valida o tipo e procura a aba da lista numa thread (sem travar a tela)."""
+        if self._preparando or self.coletor:
+            return
         # 1) Tipo escolhido explicitamente
         if not self.tipo_escolhido:
             messagebox.showwarning("Escolha a lista",
@@ -207,28 +231,44 @@ class AbaEscanear(ctk.CTkFrame):
                                    "Seguidores ou de Seguindo.")
             return
         tipo = TIPOS[self.tipo_escolhido]
+        escolha = self.menu_aba.get()
+        id_escolhido = self.abas_por_rotulo.get(escolha)
 
-        # 2) Navegador conectado
-        try:
-            abas = listar_abas()
-        except NavegadorIndisponivel:
+        self._preparando = True
+        self.botao_iniciar.configure(state="disabled", text="Procurando a lista...")
+
+        def tarefa():
+            # 2) Navegador conectado  3) Qual aba tem a lista
+            try:
+                abas = listar_abas()
+            except NavegadorIndisponivel:
+                self.fila.put(("preparo", tipo, "sem_navegador", None))
+                return
+            if not abas:
+                self.fila.put(("preparo", tipo, "sem_abas", None))
+                return
+            if escolha == AUTOMATICO:
+                aba = escolher_aba_automatica(abas, tipo)
+            else:
+                aba = next((a for a in abas if a["id"] == id_escolhido), None)
+            self.fila.put(("preparo", tipo, None if aba else "sem_aba", aba))
+
+        threading.Thread(target=tarefa, daemon=True).start()
+
+    def _continuar_inicio(self, tipo, erro, aba):
+        """Segunda parte do início, já com a aba encontrada (thread principal)."""
+        self._preparando = False
+        self.botao_iniciar.configure(state="normal", text=TEXTO_INICIAR)
+        if erro == "sem_navegador":
             messagebox.showerror("Navegador não conectado",
                                  "Clique em \"Abrir navegador\", faça login e deixe a lista "
                                  "aberta.\n\nJanelas do navegador abertas de outro jeito não "
                                  "podem ser lidas pelo app.")
             return
-        if not abas:
+        if erro == "sem_abas":
             messagebox.showerror("Nenhuma aba", "Não há nenhuma página aberta no navegador.")
             return
-
-        # 3) Qual aba tem a lista
-        escolha = self.menu_aba.get()
-        if escolha == AUTOMATICO:
-            aba = escolher_aba_automatica(abas, tipo)
-        else:
-            id_aba = self.abas_por_rotulo.get(escolha)
-            aba = next((a for a in abas if a["id"] == id_aba), None)
-        if aba is None:
+        if erro == "sem_aba":
             messagebox.showwarning("Qual aba?",
                                    "Não consegui descobrir sozinho em qual aba está a lista.\n\n"
                                    "Escolha a aba no campo \"Aba com a lista\" (passo 1).")
@@ -243,8 +283,8 @@ class AbaEscanear(ctk.CTkFrame):
         titulo = (aba.get("title") or aba.get("url", ""))[:60]
         if not messagebox.askyesno("Confirmar coleta",
                                    f"Coletar a lista de {tipo['nome'].upper()} da aba:\n\n"
-                                   f"\"{titulo}\"\n\nDeixe o navegador visível e não mexa na "
-                                   "lista até terminar."):
+                                   f"\"{titulo}\"\n\nVocê pode continuar usando o PC "
+                                   "normalmente. Só não feche a lista nem o navegador."):
             return
 
         # 5) Inicia a thread de coleta
@@ -254,7 +294,7 @@ class AbaEscanear(ctk.CTkFrame):
         self.rotulo_total.configure(text="0")
         self.rotulo_rolagens.configure(text="0")
         self._situacao("Coletando...", tema.MAGENTA)
-        self._log(f"Iniciando coleta de {tipo['nome']}.")
+        self._log(f"Iniciando coleta de {tipo['nome']}. Pode continuar usando o PC.")
 
     def parar(self):
         if self.coletor:
@@ -289,6 +329,10 @@ class AbaEscanear(ctk.CTkFrame):
                     self.rotulo_total.configure(text=str(mensagem[2]))
                 elif mensagem[0] == "fim":
                     self._finalizar(*mensagem[1:])
+                elif mensagem[0] == "abas":
+                    self._atualizar_abas(mensagem[1])
+                elif mensagem[0] == "preparo":
+                    self._continuar_inicio(*mensagem[1:])
         except queue.Empty:
             pass
         self.after(120, self._processar_fila)

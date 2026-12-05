@@ -24,6 +24,7 @@ scan-insli/
 │   ├── coletor.py             # rola a lista e junta os nomes (thread)
 │   ├── dados.py               # salva/carrega JSON e compara listas
 │   ├── relatorios.py          # exporta TXT e PDF
+│   ├── migracao.py            # move dados da pasta antiga para o AppData
 │   ├── assets/
 │   │   ├── icone.ico          # ícone do .exe e da janela
 │   │   └── logo.png           # logo do cabeçalho e dos PDFs
@@ -39,8 +40,16 @@ scan-insli/
 └── README.md
 ```
 
-Os dados **não** ficam na pasta do projeto, e sim na pasta do usuário:
-`C:\Users\<você>\Scan Insli\dados\seguidores_2026-12-05.json`, `seguindo_2026-12-05.json`…
+Os dados ficam escondidos no AppData do Windows, longe dos seus documentos:
+
+| O quê | Onde |
+|---|---|
+| Listas salvas (JSON) | `%APPDATA%\Scan Insli\dados` |
+| Login/perfil do navegador do app | `%LOCALAPPDATA%\Scan Insli\navegador` |
+
+Para abrir a pasta das listas, use o botão **Abrir pasta de dados** na aba Resultado.
+Quem usava a versão 2.1 ou anterior (pasta `C:\Users\<você>\Scan Insli`) não perde
+nada: ao abrir, o app move tudo sozinho para as pastas novas.
 
 ---
 
@@ -89,8 +98,10 @@ esses dois arquivos mantendo os nomes.
 2. No navegador, abra o perfil e clique em **Seguidores** (ou **Seguindo**), deixando
    a lista aberta na tela.
 3. No app, selecione **Seguidores** ou **Seguindo**, igual à lista aberta.
-4. Clique em **Iniciar coleta** e aguarde. O app rola a lista com pausas aleatórias,
-   para sozinho no fim e salva o arquivo.
+4. Clique em **Iniciar coleta**. O app rola a lista com pausas aleatórias, para sozinho
+   no fim e salva o arquivo. **Você pode continuar usando o PC**: o app não usa seu mouse
+   nem teclado, e o navegador pode ficar atrás de outras janelas. Se ele for minimizado,
+   o app reabre a janela para não perder nomes.
 5. Dias depois, colete de novo e abra a aba **Resultado**: a comparação aparece sozinha.
    Exporte em **TXT** ou **PDF** quando quiser.
 
