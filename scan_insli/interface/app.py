@@ -1,5 +1,5 @@
 """
-Janela principal do Scan Insli: cabeçalho + 3 abas.
+Janela principal do Scan Insli: cabeçalho com a logo + 3 abas.
 """
 
 import customtkinter as ctk
@@ -10,6 +10,8 @@ from .aba_escanear import AbaEscanear
 from .aba_resultado import AbaResultado
 from .aba_tutorial import AbaTutorial
 
+NOMES_ABAS = ("Escanear", "Resultado", "Tutorial")
+
 
 class App(ctk.CTk):
 
@@ -17,11 +19,12 @@ class App(ctk.CTk):
         ctk.set_appearance_mode("dark")
         super().__init__(fg_color=tema.FUNDO)
         self.title(APP_NOME)
-        self.geometry("1080x780")
-        self.minsize(960, 680)
-        tema.aplicar_icone_padrao(self)
+        self.geometry("1100x800")
+        self.minsize(980, 700)
+        tema.aplicar_icone(self)
 
-        self._cabecalho().pack(fill="x", padx=28, pady=(22, 4))
+        self._cabecalho().pack(fill="x", padx=32, pady=(22, 14))
+        tema.BarraDegrade(self, altura=2).pack(fill="x", padx=32)
 
         self.abas = ctk.CTkTabview(
             self, fg_color=tema.FUNDO, corner_radius=0, anchor="w",
@@ -32,37 +35,49 @@ class App(ctk.CTk):
             segmented_button_unselected_hover_color=tema.CARTAO_2,
             text_color=tema.TEXTO, command=self._ao_trocar_aba,
         )
-        self.abas.pack(fill="both", expand=True, padx=20, pady=(0, 20))
+        self.abas.pack(fill="both", expand=True, padx=24, pady=(10, 22))
         # Botões das abas maiores (atributo interno do CustomTkinter)
-        self.abas._segmented_button.configure(font=tema.fonte(14, "bold"), height=38)
+        self.abas._segmented_button.configure(font=tema.fonte(14, "bold"), height=38,
+                                              corner_radius=12)
 
-        for nome in ("Escanear", "Resultado", "Tutorial"):
-            self.abas.add(f"  {nome}  ")
+        for nome in NOMES_ABAS:
+            self.abas.add(self._rotulo_aba(nome))
 
-        self.aba_resultado = AbaResultado(self.abas.tab("  Resultado  "))
-        self.aba_escanear = AbaEscanear(self.abas.tab("  Escanear  "),
+        self.aba_resultado = AbaResultado(self.abas.tab(self._rotulo_aba("Resultado")))
+        self.aba_escanear = AbaEscanear(self.abas.tab(self._rotulo_aba("Escanear")),
                                         ao_salvar=self.aba_resultado.recarregar)
-        self.aba_tutorial = AbaTutorial(self.abas.tab("  Tutorial  "))
+        self.aba_tutorial = AbaTutorial(self.abas.tab(self._rotulo_aba("Tutorial")))
         for aba in (self.aba_escanear, self.aba_resultado, self.aba_tutorial):
-            aba.pack(fill="both", expand=True, padx=8, pady=(8, 0))
+            aba.pack(fill="both", expand=True, padx=8, pady=(12, 0))
 
         self.protocol("WM_DELETE_WINDOW", self._fechar)
 
+    @staticmethod
+    def _rotulo_aba(nome):
+        return f"   {nome}   "
+
     def _cabecalho(self):
-        """Nome do app em texto (o app não usa logo)."""
+        """Logo + nome do app + versão."""
         topo = ctk.CTkFrame(self, fg_color="transparent")
-        nome = ctk.CTkFrame(topo, fg_color="transparent")
-        nome.pack(side="left")
-        ctk.CTkLabel(nome, text="Scan", font=tema.fonte(30, "bold"),
-                     text_color=tema.TEXTO).pack(side="left")
-        ctk.CTkLabel(nome, text=" Insli", font=tema.fonte(30, "bold"),
-                     text_color=tema.ACENTO).pack(side="left")
-        ctk.CTkLabel(topo, text="Acompanhe quem entrou e quem saiu das suas listas",
-                     font=tema.fonte(13), text_color=tema.TEXTO_SUAVE).pack(
-            side="left", padx=(18, 0), pady=(10, 0))
+
+        logo = tema.imagem_logo(52)
+        if logo:
+            ctk.CTkLabel(topo, image=logo, text="").pack(side="left", padx=(0, 14))
+
+        textos = ctk.CTkFrame(topo, fg_color="transparent")
+        textos.pack(side="left")
+        nome = ctk.CTkFrame(textos, fg_color="transparent")
+        nome.pack(anchor="w")
+        ctk.CTkLabel(nome, text="Scan", font=tema.fonte(26, "bold"), text_color=tema.TEXTO,
+                     height=30).pack(side="left")
+        ctk.CTkLabel(nome, text=" Insli", font=tema.fonte(26, "bold"), text_color=tema.MAGENTA,
+                     height=30).pack(side="left")
+        ctk.CTkLabel(textos, text="Acompanhe quem entrou e quem saiu das suas listas",
+                     font=tema.fonte(13), text_color=tema.TEXTO_SUAVE, height=18).pack(anchor="w")
+
         ctk.CTkLabel(topo, text=f"v{VERSAO}", font=tema.fonte(12, "bold"),
                      text_color=tema.TEXTO_SUAVE, fg_color=tema.CARTAO, corner_radius=10,
-                     height=26, padx=12).pack(side="right")
+                     height=28, padx=12).pack(side="right")
         return topo
 
     def _ao_trocar_aba(self):

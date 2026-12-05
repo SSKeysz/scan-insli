@@ -51,15 +51,14 @@ class SecaoComparacao(ctk.CTkFrame):
     """Cartão com seletores de datas, números e listas de quem entrou/saiu."""
 
     def __init__(self, master, chave_tipo):
-        super().__init__(master, fg_color=tema.CARTAO, corner_radius=16,
-                         border_width=1, border_color=tema.BORDA)
+        super().__init__(master, fg_color=tema.CARTAO, corner_radius=18, border_width=0)
         self.chave = chave_tipo
         self.tipo = TIPOS[chave_tipo]
         self.comparacao = None
         self.mapa = {}
 
         topo = ctk.CTkFrame(self, fg_color="transparent")
-        topo.pack(fill="x", padx=22, pady=(18, 10))
+        topo.pack(fill="x", padx=24, pady=(18, 10))
         ctk.CTkLabel(topo, text=self.tipo["nome"], font=tema.fonte(20, "bold"),
                      text_color=tema.TEXTO).pack(side="left")
 
@@ -67,15 +66,15 @@ class SecaoComparacao(ctk.CTkFrame):
         seletores.pack(side="right")
         ctk.CTkLabel(seletores, text="De", font=tema.fonte(12, "bold"),
                      text_color=tema.TEXTO_SUAVE).pack(side="left", padx=(0, 6))
-        self.menu_anterior = tema.menu_opcoes(seletores, ["—"], self._comparar, width=250)
+        self.menu_anterior = tema.menu_opcoes(seletores, ["—"], self._comparar, width=285)
         self.menu_anterior.pack(side="left")
         ctk.CTkLabel(seletores, text="para", font=tema.fonte(12, "bold"),
                      text_color=tema.TEXTO_SUAVE).pack(side="left", padx=8)
-        self.menu_atual = tema.menu_opcoes(seletores, ["—"], self._comparar, width=250)
+        self.menu_atual = tema.menu_opcoes(seletores, ["—"], self._comparar, width=285)
         self.menu_atual.pack(side="left")
 
         self.corpo = ctk.CTkFrame(self, fg_color="transparent")
-        self.corpo.pack(fill="both", expand=True, padx=22, pady=(0, 20))
+        self.corpo.pack(fill="both", expand=True, padx=24, pady=(0, 20))
 
     def recarregar(self):
         """Relê os arquivos e compara as duas coletas mais recentes."""
@@ -206,11 +205,11 @@ class AbaResultado(ctk.CTkFrame):
 
     def _cartao_lista_do_dia(self, master):
         c = tema.cartao(master)
-        tema.titulo_cartao(c, None, "Exportar lista de um dia").pack(anchor="w", padx=22, pady=(18, 4))
+        tema.titulo_cartao(c, None, "Exportar lista de um dia").pack(anchor="w", padx=24, pady=(18, 4))
         tema.texto_suave(c, "Escolha uma coleta salva e exporte todos os nomes dela.",
-                         largura=700).pack(anchor="w", padx=22)
+                         largura=700).pack(anchor="w", padx=24)
         linha = ctk.CTkFrame(c, fg_color="transparent")
-        linha.pack(fill="x", padx=22, pady=(12, 20))
+        linha.pack(fill="x", padx=24, pady=(12, 20))
         self.menu_dia = tema.menu_opcoes(linha, ["—"], width=420)
         self.menu_dia.pack(side="left")
         tema.botao_primario(linha, "PDF", lambda: self.exportar_lista("pdf"),

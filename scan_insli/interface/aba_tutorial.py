@@ -62,15 +62,23 @@ class AbaTutorial(ctk.CTkScrollableFrame):
                          scrollbar_button_color=tema.BORDA,
                          scrollbar_button_hover_color=tema.ACENTO)
 
-        # Destaque inicial
-        topo = ctk.CTkFrame(self, fg_color=tema.ACENTO, corner_radius=16)
+        # Destaque inicial: logo + título, com a linha em degradê embaixo
+        topo = tema.cartao(self)
         topo.pack(fill="x", padx=(0, 6), pady=(0, 16))
-        ctk.CTkLabel(topo, text=f"Como usar o {APP_NOME}", font=tema.fonte(22, "bold"),
-                     text_color="white").pack(anchor="w", padx=24, pady=(20, 2))
+        topo.grid_columnconfigure(1, weight=1)
+        logo = tema.imagem_logo(84)
+        if logo:
+            ctk.CTkLabel(topo, image=logo, text="").grid(row=0, column=0, rowspan=2,
+                                                         padx=(22, 18), pady=20)
+        ctk.CTkLabel(topo, text=f"Como usar o {APP_NOME}", font=tema.fonte(24, "bold"),
+                     text_color=tema.TEXTO, anchor="w").grid(row=0, column=1, sticky="sw",
+                                                             pady=(24, 0))
         ctk.CTkLabel(topo, text="Cinco passos: abrir o navegador, deixar a lista aberta, escolher "
                                 "o tipo, coletar e conferir.", font=tema.fonte(14),
-                     text_color="#e6e2ff", wraplength=860, justify="left",
-                     anchor="w").pack(anchor="w", padx=24, pady=(0, 20))
+                     text_color=tema.TEXTO_SUAVE, wraplength=760, justify="left",
+                     anchor="w").grid(row=1, column=1, sticky="nw", pady=(2, 24), padx=(0, 22))
+        tema.BarraDegrade(topo, altura=3, fundo=tema.CARTAO).grid(
+            row=2, column=0, columnspan=2, sticky="ew", padx=22, pady=(0, 18))
 
         # Passos numerados
         for numero, (titulo, texto) in enumerate(PASSOS, start=1):
@@ -78,7 +86,7 @@ class AbaTutorial(ctk.CTkScrollableFrame):
             c.pack(fill="x", padx=(0, 6), pady=(0, 10))
             c.grid_columnconfigure(1, weight=1)
             ctk.CTkLabel(c, text=str(numero), width=40, height=40, corner_radius=20,
-                         fg_color=tema.CARTAO_2, text_color=tema.ACENTO,
+                         fg_color=tema.CARTAO_2, text_color=tema.MAGENTA,
                          font=tema.fonte(18, "bold")).grid(row=0, column=0, rowspan=2,
                                                             padx=(20, 16), pady=18, sticky="n")
             ctk.CTkLabel(c, text=titulo, font=tema.fonte(16, "bold"), text_color=tema.TEXTO,

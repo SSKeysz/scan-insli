@@ -46,13 +46,13 @@ class AbaEscanear(ctk.CTkFrame):
 
     def _cartao_navegador(self):
         c = tema.cartao(self)
-        tema.titulo_cartao(c, 1, "Navegador").pack(anchor="w", padx=22, pady=(20, 6))
+        tema.titulo_cartao(c, 1, "Navegador").pack(anchor="w", padx=24, pady=(20, 6))
         tema.texto_suave(c, "Abra uma janela do navegador pelo app. É nela que você faz "
                             "login e abre a lista. O app lê os nomes direto da página, "
-                            "sem tirar print da tela.").pack(anchor="w", padx=22)
+                            "sem tirar print da tela.").pack(anchor="w", padx=24)
 
         botoes = ctk.CTkFrame(c, fg_color="transparent")
-        botoes.pack(anchor="w", padx=22, pady=(14, 8))
+        botoes.pack(anchor="w", padx=24, pady=(14, 8))
         tema.botao_primario(botoes, "Abrir navegador", self.abrir_navegador,
                             width=170).pack(side="left", padx=(0, 10))
         tema.botao_secundario(botoes, "Verificar conexão", self.verificar_conexao,
@@ -60,20 +60,20 @@ class AbaEscanear(ctk.CTkFrame):
 
         self.rotulo_status = ctk.CTkLabel(c, text="●  Verificando...", font=tema.fonte(13, "bold"),
                                           text_color=tema.TEXTO_SUAVE)
-        self.rotulo_status.pack(anchor="w", padx=22, pady=(2, 8))
+        self.rotulo_status.pack(anchor="w", padx=24, pady=(2, 8))
 
         ctk.CTkLabel(c, text="Aba com a lista", font=tema.fonte(12, "bold"),
-                     text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=22)
+                     text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=24)
         self.menu_aba = tema.menu_opcoes(c, [AUTOMATICO], width=340)
-        self.menu_aba.pack(anchor="w", padx=22, pady=(4, 20))
+        self.menu_aba.pack(anchor="w", padx=24, pady=(4, 20))
         return c
 
     def _cartao_tipo(self):
         c = tema.cartao(self)
-        tema.titulo_cartao(c, 2, "Qual lista está aberta?").pack(anchor="w", padx=22, pady=(20, 6))
+        tema.titulo_cartao(c, 2, "Qual lista está aberta?").pack(anchor="w", padx=24, pady=(20, 6))
         tema.texto_suave(c, "Escolha o mesmo tipo da lista aberta no navegador. Seguidores e "
                             "Seguindo são salvos em arquivos separados e nunca se misturam."
-                         ).pack(anchor="w", padx=22)
+                         ).pack(anchor="w", padx=24)
 
         self.seletor_tipo = ctk.CTkSegmentedButton(
             c, values=list(NOMES_PARA_CHAVE), command=self._ao_escolher_tipo,
@@ -82,12 +82,12 @@ class AbaEscanear(ctk.CTkFrame):
             selected_hover_color=tema.ACENTO_HOVER, unselected_color=tema.CARTAO_2,
             unselected_hover_color=tema.BORDA, text_color=tema.TEXTO,
         )
-        self.seletor_tipo.pack(fill="x", padx=22, pady=(16, 10))
+        self.seletor_tipo.pack(fill="x", padx=24, pady=(16, 10))
 
         self.rotulo_tipo = ctk.CTkLabel(c, text="Nenhuma lista selecionada ainda.",
                                         font=tema.fonte(13), text_color=tema.AMARELO,
                                         anchor="w", justify="left", wraplength=420)
-        self.rotulo_tipo.pack(anchor="w", padx=22, pady=(0, 20))
+        self.rotulo_tipo.pack(anchor="w", padx=24, pady=(0, 20))
         return c
 
     def _cartao_coleta(self):
@@ -96,7 +96,7 @@ class AbaEscanear(ctk.CTkFrame):
         c.grid_rowconfigure(3, weight=1)
 
         topo = ctk.CTkFrame(c, fg_color="transparent")
-        topo.grid(row=0, column=0, sticky="ew", padx=22, pady=(20, 8))
+        topo.grid(row=0, column=0, sticky="ew", padx=24, pady=(20, 8))
         tema.titulo_cartao(topo, 3, "Coleta").pack(side="left")
         self.botao_parar = tema.botao_perigo(topo, "■  Parar", self.parar, width=120,
                                              state="disabled")
@@ -106,8 +106,8 @@ class AbaEscanear(ctk.CTkFrame):
         self.botao_iniciar.pack(side="right", padx=(0, 10))
 
         numeros = ctk.CTkFrame(c, fg_color="transparent")
-        numeros.grid(row=1, column=0, sticky="ew", padx=22)
-        self.rotulo_total = self._numero(numeros, "0", "usuários coletados", tema.ACENTO)
+        numeros.grid(row=1, column=0, sticky="ew", padx=24)
+        self.rotulo_total = self._numero(numeros, "0", "usuários coletados", tema.MAGENTA)
         self.rotulo_rolagens = self._numero(numeros, "0", "rolagens", tema.TEXTO)
         self.rotulo_situacao = ctk.CTkLabel(numeros, text="Pronto", font=tema.fonte(13, "bold"),
                                             text_color=tema.TEXTO_SUAVE, fg_color=tema.CARTAO_2,
@@ -115,12 +115,12 @@ class AbaEscanear(ctk.CTkFrame):
         self.rotulo_situacao.pack(side="right", pady=(18, 0))
 
         self.barra = ctk.CTkProgressBar(c, mode="determinate", height=6, corner_radius=3,
-                                        fg_color=tema.CARTAO_2, progress_color=tema.ACENTO)
-        self.barra.grid(row=2, column=0, sticky="ew", padx=22, pady=(10, 12))
+                                        fg_color=tema.CARTAO_2, progress_color=tema.CARTAO_2)
+        self.barra.grid(row=2, column=0, sticky="ew", padx=24, pady=(10, 12))
         self.barra.set(0)
 
         self.registro = tema.caixa_texto(c, height=120)
-        self.registro.grid(row=3, column=0, sticky="nsew", padx=22, pady=(0, 20))
+        self.registro.grid(row=3, column=0, sticky="nsew", padx=24, pady=(0, 20))
         self.registro.configure(state="disabled")
         self._log("Pronto. Siga os passos 1, 2 e 3.")
         return c
@@ -253,7 +253,7 @@ class AbaEscanear(ctk.CTkFrame):
         self._modo_coletando(True)
         self.rotulo_total.configure(text="0")
         self.rotulo_rolagens.configure(text="0")
-        self._situacao("Coletando...", tema.ACENTO)
+        self._situacao("Coletando...", tema.MAGENTA)
         self._log(f"Iniciando coleta de {tipo['nome']}.")
 
     def parar(self):
@@ -266,11 +266,12 @@ class AbaEscanear(ctk.CTkFrame):
         self.botao_parar.configure(state="normal" if coletando else "disabled")
         self.seletor_tipo.configure(state="disabled" if coletando else "normal")
         if coletando:
-            self.barra.configure(mode="indeterminate")   # barra "andando" durante a coleta
+            # barra "andando" em magenta durante a coleta; invisível quando parada
+            self.barra.configure(mode="indeterminate", progress_color=tema.MAGENTA)
             self.barra.start()
         else:
             self.barra.stop()
-            self.barra.configure(mode="determinate")
+            self.barra.configure(mode="determinate", progress_color=tema.CARTAO_2)
             self.barra.set(0)
 
     # =========================================================================

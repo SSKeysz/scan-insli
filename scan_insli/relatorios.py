@@ -6,6 +6,7 @@ fontes padrão do PDF, que cobrem os acentos do português.
 """
 
 from datetime import datetime
+from pathlib import Path
 
 from fpdf import FPDF
 from fpdf.enums import XPos, YPos
@@ -14,11 +15,15 @@ from . import APP_NOME
 from .config import TIPOS
 from .dados import formatar_data
 
-# Cores do PDF (R, G, B)
-ACENTO = (109, 93, 252)
-TEXTO = (28, 31, 42)
-SUAVE = (112, 118, 138)
-FUNDO_BLOCO = (243, 244, 249)
+# Cores do PDF (R, G, B), no estilo da logo
+ACENTO = (139, 61, 255)
+MAGENTA = (232, 30, 160)
+FUNDO_CABECALHO = (14, 10, 22)
+TEXTO = (26, 21, 36)
+SUAVE = (118, 110, 138)
+FUNDO_BLOCO = (245, 242, 250)
+DEGRADE = [(91, 91, 255), (139, 61, 255), (255, 47, 185), (255, 138, 61), (255, 197, 61)]
+LOGO = Path(__file__).resolve().parent / "assets" / "logo.png"
 VERDE = (22, 150, 100)
 VERMELHO = (214, 51, 86)
 AMARELO = (176, 120, 0)
@@ -104,15 +109,32 @@ class _PDF(FPDF):
         self.set_title(f"{APP_NOME} - {subtitulo}")
         self.set_author(APP_NOME)
 
+    def _faixa_degrade(self, y, altura):
+        """Faixa horizontal com o degradê da logo (feita de tiras finas)."""
+        tiras = 120
+        largura = self.w / tiras
+        for i in range(tiras):
+            t = i / (tiras - 1) * (len(DEGRADE) - 1)
+            j = min(int(t), len(DEGRADE) - 2)
+            a, b, f = DEGRADE[j], DEGRADE[j + 1], t - j
+            self.set_fill_color(*[round(x + (y2 - x) * f) for x, y2 in zip(a, b)])
+            self.rect(i * largura, y, largura + 0.2, altura, style="F")
+
     def header(self):
-        self.set_fill_color(*ACENTO)
+        self.set_fill_color(*FUNDO_CABECALHO)
         self.rect(0, 0, self.w, 26, style="F")
+        self._faixa_degrade(26, 1.4)
+        x_texto = 16
+        if LOGO.exists():
+            self.image(str(LOGO), x=14, y=4.5, w=17, h=17)
+            x_texto = 35
         self.set_text_color(255, 255, 255)
-        self.set_xy(16, 7)
+        self.set_xy(x_texto, 7)
         self.set_font("Helvetica", "B", 16)
         self.cell(100, 7, _t(APP_NOME))
-        self.set_xy(16, 15)
+        self.set_xy(x_texto, 15)
         self.set_font("Helvetica", "", 10)
+        self.set_text_color(200, 190, 225)
         self.cell(120, 5, _t(self.subtitulo))
         self.set_xy(self.w - 86, 15)
         self.set_font("Helvetica", "", 8.5)
@@ -138,8 +160,8 @@ class _PDF(FPDF):
         self.set_font("Helvetica", "B", 15)
         self.set_text_color(*TEXTO)
         self.cell(0, 9, _t(texto), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
-        self.set_draw_color(*ACENTO)
-        self.set_line_width(0.6)
+        self.set_draw_color(*MAGENTA)
+        self.set_line_width(0.7)
         self.line(self.l_margin, self.get_y(), self.l_margin + 18, self.get_y())
         self.ln(4)
 
