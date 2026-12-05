@@ -42,7 +42,8 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --onefile --windowed `
             --name "$env:APP_NAME" `
-            --icon NONE `
+                        --icon "scan_insli/assets/icone.ico" `
+            --add-data "scan_insli/assets;scan_insli/assets" `
             --collect-data customtkinter `
             main.py
 
