@@ -339,6 +339,7 @@ class AbaEscanear(ctk.CTkFrame):
 
     def _finalizar(self, usuarios, completo, pagina):
         tipo = self.coletor.tipo
+        esperado = self.coletor.esperado
         self.coletor = None
         self._modo_coletando(False)
         self.rotulo_total.configure(text=str(len(usuarios)))
@@ -356,7 +357,7 @@ class AbaEscanear(ctk.CTkFrame):
             self._log("Coleta descartada.")
             return
 
-        caminho = salvar_lista(tipo["chave"], usuarios, completo, pagina)
+        caminho = salvar_lista(tipo["chave"], usuarios, completo, pagina, esperado)
         self._situacao("Salvo ✓" if completo else "Salvo (parcial)",
                        tema.VERDE if completo else tema.AMARELO)
         self._log(f"{len(usuarios)} nomes salvos em {caminho.name}")

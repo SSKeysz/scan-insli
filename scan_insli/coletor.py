@@ -391,7 +391,7 @@ class Coletor(threading.Thread):
         Quantos nomes podem faltar sem desconfiar. O contador do perfil inclui
         contas desativadas/suspensas que nunca aparecem na lista.
         """
-        margem = max(3, round(self.esperado * 0.01))
+        margem = max(5, round(self.esperado * 0.03))
         if not self.esperado_exato:            # "1,2 mil" pode ser 1.150 a 1.249
             margem = max(margem, round(self.esperado * 0.05))
         return margem
@@ -567,13 +567,33 @@ class Coletor(threading.Thread):
             self.fila.put(("log", f"Revisão concluída: {recuperados} nome(s) a mais. "
                                   f"Total: {len(self.usuarios)}."))
 
-            # 3) COMPLEMENTO: pede ao site os pedaços que a tela não mostrou
-            self._complementar_pela_rede(aba)
-            if self._parar.is_set():
-                self.fila.put(("log", "Coleta interrompida por você."))
-                return
+            # 3) COMPLEMENTO: pede ao site os pedaços que a tela não mostrou.
+            #    Se o total ficar longe do número do perfil, refaz a leitura
+            #    inteira (até 3 vezes) e junta os nomes de todas as passadas.
+            passada = 0
+            while True:
+                self._complementar_pela_rede(aba)
+                if self._parar.is_set():
+                    self.fila.put(("log", "Coleta interrompida por você."))
+                    return
+                faltando = self._faltando()
+                if (not self._modelo or faltando is None or faltando <= self._tolerancia()
+                        or passada >= 3):
+                    break
+                passada += 1
+                espera = 30 * passada
+                self.fila.put(("log", f"Faltam {faltando} nomes em relação ao perfil. Refazendo a "
+                                      f"leitura completa pelo site (tentativa {passada} de 3) "
+                                      f"em {espera}s..."))
+                self._parar.wait(espera)
+                self.rede_fim = self.rede_primeira = False
+                self.rede_erro = None
+                self._pedidos_feitos = set()
+                self._proximos = []
 
-            if self.rede_primeira and self.rede_fim and not self.rede_falhas:
+            faltando = self._faltando()
+            confere = faltando is None or faltando <= self._tolerancia()
+            if self.rede_primeira and self.rede_fim and not self.rede_falhas and confere:
                 self._concluir_pela_rede()
                 return
             if not self._modelo:
@@ -602,7 +622,7 @@ class Coletor(threading.Thread):
             return
         avisou = False
         esperas = list(config.ESPERAS_DESTRAVAR)
-        vazios = 0
+        pedidos = 0
         while not self._parar.is_set():
             pendente = self._proximo_pendente()
             if not pendente:
@@ -611,7 +631,6 @@ class Coletor(threading.Thread):
                 avisou = True
                 self.fila.put(("log", f"A tela mostrou {len(self.usuarios)} nomes. Pedindo os "
                                       "pedaços que faltam direto ao Instagram..."))
-            antes = len(self.usuarios)
             self._pedir_pedaco(aba, pendente[1])
             self._progresso()
             if self.rede_erro:
@@ -624,8 +643,8 @@ class Coletor(threading.Thread):
                 self._pedidos_feitos.discard(pendente[1])   # tenta o mesmo pedaço de novo
                 self._parar.wait(espera)
                 continue
-            vazios = vazios + 1 if len(self.usuarios) == antes else 0
-            if vazios >= 5:
+            pedidos += 1
+            if pedidos > 3000:      # trava de segurança contra repetição sem fim
                 break
             self._pausa(config.PAUSA_MIN, config.PAUSA_MAX, config.CHANCE_PAUSA_LONGA)
         if avisou:

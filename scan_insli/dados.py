@@ -127,7 +127,7 @@ def _caminho_para_salvar(chave_tipo):
     return caminho
 
 
-def salvar_lista(chave_tipo, usuarios, completo, pagina):
+def salvar_lista(chave_tipo, usuarios, completo, pagina, esperado=None):
     """Salva uma coleta em JSON e devolve o caminho do arquivo criado."""
     caminho = _caminho_para_salvar(chave_tipo)
     dados = {
@@ -136,6 +136,7 @@ def salvar_lista(chave_tipo, usuarios, completo, pagina):
         "pagina": pagina,
         "completo": completo,          # False = coleta interrompida (parcial)
         "total": len(usuarios),
+        "esperado": esperado,          # número que o perfil mostrava na hora
         "usuarios": sorted(usuarios),
     }
     with open(caminho, "w", encoding="utf-8") as arquivo:
@@ -254,9 +255,18 @@ def comparar(chave_tipo, anterior, atual):
         sairam=sorted(antes - depois),
     )
     for dados in (anterior, atual):
+        esperado, total = dados.get("esperado"), len(dados["usuarios"])
+        if esperado and dados.get("completo", True) and total < esperado * 0.95 - 5:
+            comparacao.avisos.append(
+                f"A coleta de {formatar_data(dados.get('data_hora'))} tem {total} nomes, mas o "
+                f"perfil mostrava {esperado}: provavelmente ficou incompleta.")
         if not dados.get("completo", True):
             comparacao.avisos.append(
                 f"A coleta de {formatar_data(dados.get('data_hora'))} é PARCIAL: "
                 "pode haver falsos 'saíram'/'entraram'."
             )
+    if len(comparacao.sairam) > max(10, comparacao.total_antes * 0.10):
+        comparacao.avisos.append(
+            f"{len(comparacao.sairam)} nomes saíram de uma vez. Isso quase sempre indica que uma das "
+            "coletas veio incompleta. Confira antes de acreditar, ou colete de novo.")
     return comparacao
