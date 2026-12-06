@@ -7,6 +7,7 @@ HTML da página (os links dos perfis) sem tirar print e sem OCR, e mantém o
 .exe pequeno (não precisa embutir um navegador).
 """
 
+import base64
 import json
 import os
 import shutil
@@ -159,6 +160,10 @@ class SessaoAba:
             info_aba["webSocketDebuggerUrl"], timeout=tempo_limite, suppress_origin=True
         )
         self._proximo_id = 0
+        # Escuta da rede (veja ouvir_rede): pedidos da lista e respostas prontas
+        self._filtro_rede = None
+        self._pedidos = {}
+        self._prontos = []
 
     def comando(self, metodo, parametros=None):
         """Envia um comando do DevTools Protocol para a aba e devolve o resultado."""
@@ -169,9 +174,68 @@ class SessaoAba:
             mensagem = json.loads(self._ws.recv())
             if mensagem.get("id") == meu_id:
                 break
+            self._tratar_evento(mensagem)
         if "error" in mensagem:
             raise RuntimeError(mensagem["error"].get("message", "erro do navegador"))
         return mensagem.get("result", {})
+
+    # --- rede: lê os dados que o site recebe (como a aba "Rede" do Inspecionar)
+
+    def _tratar_evento(self, mensagem):
+        metodo = mensagem.get("method")
+        if not self._filtro_rede or not metodo:
+            return
+        p = mensagem.get("params") or {}
+        if metodo == "Network.requestWillBeSent":
+            pedido = p.get("request") or {}
+            if self._filtro_rede(pedido.get("url", "")):
+                self._pedidos[p.get("requestId")] = {"id": p.get("requestId"),
+                                                     "url": pedido.get("url", ""),
+                                                     "headers": pedido.get("headers") or {}}
+        elif metodo == "Network.loadingFinished" and p.get("requestId") in self._pedidos:
+            self._prontos.append(p["requestId"])
+        elif metodo == "Network.loadingFailed":
+            self._pedidos.pop(p.get("requestId"), None)
+
+    def ouvir_rede(self, filtro_url):
+        """Passa a guardar as respostas cujo endereço passe no filtro."""
+        self._filtro_rede = filtro_url
+        self.comando("Network.enable", {"maxTotalBufferSize": 100_000_000,
+                                        "maxResourceBufferSize": 20_000_000})
+
+    def respostas_novas(self):
+        """
+        Respostas que terminaram de chegar desde a última chamada, como
+        [(url, cabecalhos_do_pedido, corpo_ou_None)]. corpo None = não deu para ler.
+        """
+        self.comando("Runtime.evaluate", {"expression": "0"})  # recebe eventos pendentes
+        saida = []
+        while self._prontos:
+            pedido = self._pedidos.pop(self._prontos.pop(0), None)
+            if not pedido:
+                continue
+            try:
+                r = self.comando("Network.getResponseBody", {"requestId": pedido["id"]})
+                corpo = r.get("body", "")
+                if r.get("base64Encoded"):
+                    corpo = base64.b64decode(corpo).decode("utf-8", "replace")
+            except Exception:
+                corpo = None
+            saida.append((pedido["url"], pedido["headers"], corpo))
+        return saida
+
+    def buscar(self, url, cabecalhos):
+        """
+        Pede um endereço de dentro da página (com o login dela), como o próprio
+        site faz ao rolar a lista. A resposta é capturada pela escuta da rede.
+        Devolve o código HTTP (ou -1 se falhou).
+        """
+        js = ("(async () => { try { const r = await fetch(%s, {credentials: 'include', "
+              "headers: %s}); await r.text(); return r.status; } catch (e) { return -1; } })()"
+              % (json.dumps(url), json.dumps(cabecalhos)))
+        r = self.comando("Runtime.evaluate", {"expression": js, "awaitPromise": True,
+                                              "returnByValue": True})
+        return (r.get("result") or {}).get("value", -1)
 
     def avaliar(self, expressao):
         """Executa uma expressão JavaScript na página e devolve o valor."""

@@ -7,19 +7,27 @@ interface é feita por uma fila (queue.Queue) com mensagens:
     ("progresso", rolagens, total_de_usuarios)
     ("fim", conjunto_de_usuarios, completo, endereco_da_pagina)   <- sempre enviada
 
+Duas fontes de nomes, usadas juntas:
+    - a TELA: os links e fotos de perfil da janela da lista;
+    - a REDE: os dados que o Instagram manda para a página a cada pedaço da
+      lista (o mesmo que aparece na aba "Rede" do Inspecionar). Essa é a fonte
+      mais certeira: traz o nome exato de cada conta e diz quando a lista acabou.
+
 Etapas da coleta:
     1. Descida: rola a lista até o fim, lendo os nomes a cada passo.
-    2. Revisão: sobe a lista de volta até o topo, lendo de novo. Isso recupera
-       nomes que o site tenha tirado da tela rápido demais na descida.
+    2. Revisão: sobe a lista de volta até o topo, lendo de novo.
+    3. Complemento: se a tela travou antes do fim, pede os pedaços que faltam
+       direto ao Instagram (com pausas), usando o mesmo pedido que o site usa.
 """
 
 import random
 import re
 import threading
 from datetime import datetime
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from . import config
-from .dados import extrair_de_fotos, extrair_usuarios
+from .dados import endereco_da_lista, extrair_de_fotos, extrair_usuarios, ler_pedaco_da_lista
 from .navegador import SessaoAba, ativar_aba, restaurar_janela
 
 # Caminhos de um nível só ("/algo/"), usados para avisar sobre links ignorados
@@ -235,6 +243,15 @@ class Coletor(threading.Thread):
         self._avisou_escondida = False
         self.esperado = None     # total mostrado no perfil (ex: 785)
         self.esperado_exato = True
+        # Rede (dados que o site recebe)
+        self.por_rede = set()
+        self.rede_primeira = False   # recebeu o primeiro pedaço da lista
+        self.rede_fim = False        # o site disse que a lista acabou
+        self.rede_falhas = 0         # pedaços que não deu para ler
+        self.rede_erro = None        # recusa do site (ex.: "Please wait...")
+        self._modelo = None          # (endereço, cabeçalhos) de um pedido da lista
+        self._pedidos_feitos = set() # max_id já pedidos (None = primeiro pedaço)
+        self._proximos = []          # max_id anunciados pelo site
 
     def parar(self):
         """Pedido de parada vindo do botão 'Parar'."""
@@ -265,9 +282,62 @@ class Coletor(threading.Thread):
             casou = _REGEX_UM_NIVEL.match(href or "")
             if casou and not extrair_usuarios([href]):
                 self.ignorados.add(casou.group(1))
+        encontrados |= self._ler_rede(aba)
         novos = encontrados - self.usuarios
         self.usuarios |= novos
         return len(novos)
+
+    def _ler_rede(self, aba):
+        """Nomes dos pedaços da lista que chegaram pela rede desde a última leitura."""
+        nomes = set()
+        try:
+            respostas = aba.respostas_novas()
+        except Exception:
+            return nomes
+        for url, cabecalhos, corpo in respostas:
+            pedaco = ler_pedaco_da_lista(url, corpo) if corpo is not None else None
+            if pedaco is None:
+                self.rede_falhas += 1
+                continue
+            if pedaco.erro:
+                self.rede_erro = pedaco.erro
+                continue
+            self.rede_erro = None
+            self._modelo = (url, {k: v for k, v in cabecalhos.items()
+                                  if k.lower().startswith("x-")})
+            self._pedidos_feitos.add((parse_qs(urlsplit(url).query).get("max_id") or [None])[0])
+            nomes |= pedaco.usuarios
+            self.rede_primeira |= pedaco.primeiro
+            self.rede_fim |= pedaco.fim
+            if pedaco.proximo:
+                self._proximos.append(pedaco.proximo)
+        self.por_rede |= nomes
+        return nomes
+
+    def _proximo_pendente(self):
+        """Próximo pedaço anunciado pelo site que ainda não foi pedido."""
+        if not self.rede_primeira and None not in self._pedidos_feitos:
+            return ("primeiro", None)
+        for max_id in self._proximos:
+            if max_id not in self._pedidos_feitos:
+                return ("max_id", max_id)
+        return None
+
+    def _pedir_pedaco(self, aba, max_id):
+        """Pede um pedaço da lista ao site, igual a página faz ao rolar."""
+        url, cabecalhos = self._modelo
+        partes = urlsplit(url)
+        consulta = parse_qs(partes.query)
+        consulta.pop("max_id", None)
+        if max_id is not None:
+            consulta["max_id"] = [max_id]
+        self._pedidos_feitos.add(max_id)
+        status = aba.buscar(urlunsplit(partes._replace(query=urlencode(consulta, doseq=True))),
+                            cabecalhos)
+        self._parar.wait(0.3)
+        if status != 200:
+            self.rede_erro = f"o site respondeu com o código {status}"
+        return self._ler(aba)
 
     def _garantir_visivel(self, aba):
         """
@@ -359,9 +429,14 @@ class Coletor(threading.Thread):
     def _relatorio_diagnostico(self):
         """Informa no registro de onde vieram os nomes e salva os casos estranhos."""
         if self.usuarios:
-            self.fila.put(("log", f"Fontes: {len(self.por_link)} nome(s) pelo link, "
+            self.fila.put(("log", f"Fontes: {len(self.por_rede)} nome(s) pelos dados do site, "
+                                  f"{len(self.por_link)} pelo link, "
                                   f"{len(self.por_foto)} pela foto de perfil, "
                                   f"{len(self.usuarios)} no total."))
+        so_rede = self.por_rede - self.por_link - self.por_foto
+        if so_rede:
+            self.fila.put(("log", f"{len(so_rede)} nome(s) vieram só pelos dados do site (não "
+                                  f"apareceram na tela): {', '.join(sorted(so_rede)[:10])}"))
         so_foto = self.por_foto - self.por_link
         if so_foto:
             self.fila.put(("log", f"{len(so_foto)} nome(s) achado(s) só pela foto de perfil "
@@ -389,6 +464,10 @@ class Coletor(threading.Thread):
         restaurar_janela(self.info_aba)  # janela minimizada não carrega nada
         with SessaoAba(self.info_aba) as aba:
             aba.manter_ativa()           # continua ativa mesmo com você usando o PC
+            try:                          # lê os dados da lista que o site recebe
+                aba.ouvir_rede(lambda url: endereco_da_lista(url, self.tipo["url"]))
+            except Exception:
+                pass
             if not aba.avaliar(JS_MARCAR_CAIXA_DA_LISTA):
                 self.fila.put(("log", "Não encontrei uma lista rolável nessa aba. "
                                       "Confira se a janela da lista está aberta."))
@@ -431,6 +510,9 @@ class Coletor(threading.Thread):
                 self._progresso()
 
                 if sem_novos >= config.TENTATIVAS_SEM_NOVOS:
+                    self._ler(aba)
+                    if self.rede_fim or self._modelo:
+                        break   # a rede diz que acabou, ou o complemento pega o resto
                     faltando = self._faltando()
                     # Quantas vezes tentar destravar:
                     #   faltando muita gente -> todas as esperas da configuração
@@ -485,6 +567,19 @@ class Coletor(threading.Thread):
             self.fila.put(("log", f"Revisão concluída: {recuperados} nome(s) a mais. "
                                   f"Total: {len(self.usuarios)}."))
 
+            # 3) COMPLEMENTO: pede ao site os pedaços que a tela não mostrou
+            self._complementar_pela_rede(aba)
+            if self._parar.is_set():
+                self.fila.put(("log", "Coleta interrompida por você."))
+                return
+
+            if self.rede_primeira and self.rede_fim and not self.rede_falhas:
+                self._concluir_pela_rede()
+                return
+            if not self._modelo:
+                self.fila.put(("log", "Não consegui ler os dados da lista pela rede; "
+                                      "usei só a leitura da tela."))
+
             faltando = self._faltando()
             if faltando is not None and faltando > self._tolerancia():
                 # Faltou gente demais: o Instagram parou de mandar a lista
@@ -500,3 +595,60 @@ class Coletor(threading.Thread):
                                           f"A diferença de {faltando} costuma ser de contas "
                                           "desativadas ou suspensas, que o perfil conta mas a "
                                           "lista não mostra."))
+
+
+    def _complementar_pela_rede(self, aba):
+        if not self._modelo or self.rede_fim and self.rede_primeira:
+            return
+        avisou = False
+        esperas = list(config.ESPERAS_DESTRAVAR)
+        vazios = 0
+        while not self._parar.is_set():
+            pendente = self._proximo_pendente()
+            if not pendente:
+                break
+            if not avisou:
+                avisou = True
+                self.fila.put(("log", f"A tela mostrou {len(self.usuarios)} nomes. Pedindo os "
+                                      "pedaços que faltam direto ao Instagram..."))
+            antes = len(self.usuarios)
+            self._pedir_pedaco(aba, pendente[1])
+            self._progresso()
+            if self.rede_erro:
+                if not esperas:
+                    self.fila.put(("log", f"O Instagram recusou continuar ({self.rede_erro})."))
+                    break
+                espera = esperas.pop(0)
+                self.fila.put(("log", f"O Instagram pediu para esperar ({self.rede_erro}). "
+                                      f"Tentando de novo em {espera}s..."))
+                self._pedidos_feitos.discard(pendente[1])   # tenta o mesmo pedaço de novo
+                self._parar.wait(espera)
+                continue
+            vazios = vazios + 1 if len(self.usuarios) == antes else 0
+            if vazios >= 5:
+                break
+            self._pausa(config.PAUSA_MIN, config.PAUSA_MAX, config.CHANCE_PAUSA_LONGA)
+        if avisou:
+            self.fila.put(("log", f"Complemento concluído. Total: {len(self.usuarios)}."))
+
+    def _concluir_pela_rede(self):
+        """A lista inteira veio pela rede: ela é a referência final."""
+        so_tela = self.usuarios - self.por_rede
+        if so_tela:
+            # Ex.: "Sugestões para você" no fim da lista de Seguindo
+            self.usuarios -= so_tela
+            self.fila.put(("log", f"{len(so_tela)} nome(s) apareceram na tela mas não fazem parte "
+                                  f"da lista enviada pelo Instagram (ex.: sugestões) e ficaram de "
+                                  f"fora: {', '.join(sorted(so_tela)[:10])}"))
+        self.completo = True
+        total = len(self.usuarios)
+        faltando = self._faltando()
+        if faltando and faltando > 0:
+            self.fila.put(("log", f"O Instagram enviou a lista inteira, do começo ao fim, com "
+                                  f"{total} nomes, e todos foram coletados. Os {faltando} que faltam "
+                                  f"para o número do perfil ({self.esperado}) não vêm na lista nem "
+                                  "para o próprio site: são contas desativadas, suspensas ou com "
+                                  "restrição, que entram na contagem mas ninguém consegue ver."))
+        else:
+            self.fila.put(("log", f"O Instagram enviou a lista inteira e todos os {total} nomes "
+                                  "foram coletados."))

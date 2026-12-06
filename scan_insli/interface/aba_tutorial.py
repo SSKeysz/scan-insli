@@ -54,8 +54,9 @@ PROBLEMAS = [
      "destravar sozinho por alguns minutos; se não der, espere uns 15 minutos e colete de novo. "
      "Coletas assim ficam marcadas como parciais para não gerar falsos \"saíram\"."),
     ("Faltam poucas pessoas em relação ao número do perfil",
-     "Normal: o número do perfil conta contas desativadas ou suspensas, que a lista não mostra. "
-     "O app avisa no registro quando a diferença é desse tipo."),
+     "Normal: o número do perfil conta contas desativadas ou suspensas, que nem o próprio "
+     "Instagram envia na lista. O app lê os dados que o site recebe (como a aba Rede do "
+     "Inspecionar) e, quando a lista inteira chega, diz no registro que a diferença é só disso."),
     ("O Windows mostrou \"O Windows protegeu o computador\"",
      "Acontece com programas sem assinatura digital. Clique em \"Mais informações\" e "
      "\"Executar assim mesmo\" se você baixou o app de quem confia."),

@@ -11,6 +11,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+from urllib.parse import parse_qs, urlsplit
 
 from .config import CAMINHOS_RESERVADOS, PASTA_DADOS, TIPOS
 
@@ -60,6 +61,54 @@ def extrair_de_fotos(descricoes):
                     usuarios.add(nome)
                 break
     return usuarios
+
+
+# Dados que o site recebe (aba "Rede" do Inspecionar). Cada pedaço da lista
+# chega como JSON, por exemplo:
+#   /api/v1/friendships/123/followers/?count=12&max_id=24
+#   {"users": [{"username": "fulano", ...}, ...], "next_max_id": "36", "status": "ok"}
+# Sem "next_max_id" = o próprio Instagram diz que a lista acabou.
+
+_REGEX_NOME_VALIDO = re.compile(r"^[a-z0-9._]{1,30}$")
+
+
+def endereco_da_lista(url, tipo_url):
+    """True se o endereço é um pedaço da lista do tipo escolhido (nunca do outro)."""
+    caminho = urlsplit(url or "").path.rstrip("/")
+    return "/friendships/" in caminho and caminho.endswith("/" + tipo_url)
+
+
+@dataclass
+class PedacoDaLista:
+    usuarios: set
+    primeiro: bool          # primeiro pedaço (sem max_id)
+    proximo: str | None     # max_id do próximo pedaço; None = acabou
+    fim: bool               # o site disse que a lista acabou
+    erro: str | None        # mensagem do site quando recusa (ex.: "Please wait...")
+
+
+def ler_pedaco_da_lista(url, corpo):
+    """Interpreta a resposta de um pedaço da lista. None se não der para ler."""
+    try:
+        dados = json.loads(corpo or "")
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(dados, dict):
+        return None
+    consulta = parse_qs(urlsplit(url).query)
+    if dados.get("status") not in (None, "ok") or not isinstance(dados.get("users"), list):
+        erro = str(dados.get("message") or dados.get("status") or "resposta inesperada")
+        return PedacoDaLista(set(), False, None, False, erro)
+    usuarios = set()
+    for u in dados["users"]:
+        nome = str((u or {}).get("username", "")).lower() if isinstance(u, dict) else ""
+        if _REGEX_NOME_VALIDO.match(nome) and nome not in CAMINHOS_RESERVADOS:
+            usuarios.add(nome)
+    proximo = dados.get("next_max_id")
+    proximo = str(proximo) if proximo not in (None, "", 0) else None
+    busca = (consulta.get("query") or [""])[0]   # pesquisa na caixa da lista: não vale como fim
+    return PedacoDaLista(usuarios, "max_id" not in consulta and not busca, proximo,
+                         proximo is None and not busca, None)
 
 
 # =============================================================================
