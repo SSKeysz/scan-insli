@@ -247,6 +247,7 @@ class Coletor(threading.Thread):
         self.por_rede = set()
         self.rede_primeira = False   # recebeu o primeiro pedaço da lista
         self.rede_fim = False        # o site disse que a lista acabou
+        self.convergiu = False       # uma passada inteira não achou nada novo
         self.rede_falhas = 0         # pedaços que não deu para ler
         self.rede_erro = None        # recusa do site (ex.: "Please wait...")
         self._modelo = None          # (endereço, cabeçalhos) de um pedido da lista
@@ -570,20 +571,28 @@ class Coletor(threading.Thread):
             # 3) COMPLEMENTO: pede ao site os pedaços que a tela não mostrou.
             #    Se o total ficar longe do número do perfil, refaz a leitura
             #    inteira (até 3 vezes) e junta os nomes de todas as passadas.
+            # O Instagram às vezes pula contas numa leitura e entrega na outra.
+            # Por isso só para quando uma passada inteira NÃO acrescenta ninguém
+            # (resultado estável) ou quando o total já bate com o perfil.
             passada = 0
+            self.convergiu = False
             while True:
+                antes_da_passada = len(self.usuarios)
                 self._complementar_pela_rede(aba)
                 if self._parar.is_set():
                     self.fila.put(("log", "Coleta interrompida por você."))
                     return
                 faltando = self._faltando()
-                if (not self._modelo or faltando is None or faltando <= self._tolerancia()
-                        or passada >= 3):
+                acrescentou = len(self.usuarios) - antes_da_passada
+                if passada > 0 and acrescentou == 0:
+                    self.convergiu = True
+                if (not self._modelo or faltando is None or faltando <= 0
+                        or self.convergiu or passada >= 8):
                     break
                 passada += 1
-                espera = 30 * passada
-                self.fila.put(("log", f"Faltam {faltando} nomes em relação ao perfil. Refazendo a "
-                                      f"leitura completa pelo site (tentativa {passada} de 3) "
+                espera = min(30 + 10 * passada, 60)
+                self.fila.put(("log", f"Faltam {faltando} nomes em relação ao perfil. Lendo de novo "
+                                      f"pelo site para conferir (passada {passada} de 8) "
                                       f"em {espera}s..."))
                 self._parar.wait(espera)
                 self.rede_fim = self.rede_primeira = False
@@ -663,11 +672,17 @@ class Coletor(threading.Thread):
         total = len(self.usuarios)
         faltando = self._faltando()
         if faltando and faltando > 0:
-            self.fila.put(("log", f"O Instagram enviou a lista inteira, do começo ao fim, com "
-                                  f"{total} nomes, e todos foram coletados. Os {faltando} que faltam "
-                                  f"para o número do perfil ({self.esperado}) não vêm na lista nem "
-                                  "para o próprio site: são contas desativadas, suspensas ou com "
-                                  "restrição, que entram na contagem mas ninguém consegue ver."))
+            if self.convergiu:
+                self.fila.put(("log", f"A última leitura inteira não achou nenhum nome novo: a lista "
+                                      f"estabilizou em {total}. Os {faltando} que faltam para o "
+                                      f"número do perfil ({self.esperado}) não vieram em nenhuma "
+                                      "leitura; provavelmente são contas desativadas, suspensas ou "
+                                      "com restrição."))
+            else:
+                self.fila.put(("log", f"Chegaram {total} nomes, mas a lista ainda não estabilizou "
+                                      f"(faltam {faltando} para {self.esperado}). Se quiser mais "
+                                      "precisão, colete de novo mais tarde."))
+                self.completo = False
         else:
             self.fila.put(("log", f"O Instagram enviou a lista inteira e todos os {total} nomes "
                                   "foram coletados."))

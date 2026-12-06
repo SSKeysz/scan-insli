@@ -7,4 +7,4 @@ Seguidores e Seguindo, lendo os nomes direto da página aberta no navegador
 """
 
 APP_NOME = "Scan Insli"
-VERSAO = "2.4.1"
+VERSAO = "2.4.2"
