@@ -8,10 +8,11 @@ from .. import APP_NOME, VERSAO
 from ..migracao import migrar_pasta_antiga
 from . import tema
 from .aba_escanear import AbaEscanear
+from .aba_historico import AbaHistorico
 from .aba_resultado import AbaResultado
 from .aba_tutorial import AbaTutorial
 
-NOMES_ABAS = ("Escanear", "Resultado", "Tutorial")
+NOMES_ABAS = ("Escanear", "Resultado", "Histórico", "Tutorial")
 
 
 class App(ctk.CTk):
@@ -47,10 +48,11 @@ class App(ctk.CTk):
             self.abas.add(self._rotulo_aba(nome))
 
         self.aba_resultado = AbaResultado(self.abas.tab(self._rotulo_aba("Resultado")))
+        self.aba_historico = AbaHistorico(self.abas.tab(self._rotulo_aba("Histórico")))
         self.aba_escanear = AbaEscanear(self.abas.tab(self._rotulo_aba("Escanear")),
-                                        ao_salvar=self.aba_resultado.recarregar)
+                                        ao_salvar=self._ao_salvar_coleta)
         self.aba_tutorial = AbaTutorial(self.abas.tab(self._rotulo_aba("Tutorial")))
-        for aba in (self.aba_escanear, self.aba_resultado, self.aba_tutorial):
+        for aba in (self.aba_escanear, self.aba_resultado, self.aba_historico, self.aba_tutorial):
             aba.pack(fill="both", expand=True, padx=8, pady=(12, 0))
 
         if aviso_migracao:
@@ -85,9 +87,16 @@ class App(ctk.CTk):
                      height=28, padx=12).pack(side="right")
         return topo
 
+    def _ao_salvar_coleta(self):
+        self.aba_resultado.recarregar()
+        self.aba_historico.recarregar()
+
     def _ao_trocar_aba(self):
-        if self.abas.get().strip() == "Resultado":
+        atual = self.abas.get().strip()
+        if atual == "Resultado":
             self.aba_resultado.recarregar()
+        elif atual == "Histórico":
+            self.aba_historico.recarregar()
 
     def _fechar(self):
         self.aba_escanear.ao_fechar()

@@ -10,7 +10,7 @@ Cada coleta vira um arquivo JSON em PASTA_DADOS:
 import json
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 from .config import CAMINHOS_RESERVADOS, PASTA_DADOS, TIPOS
@@ -218,6 +218,7 @@ class Comparacao:
     entraram: list = field(default_factory=list)
     sairam: list = field(default_factory=list)
     avisos: list = field(default_factory=list)
+    rotulo: str = ""        # nome do período na linha do tempo ("Semana 49...")
 
     @property
     def nome_tipo(self):
@@ -270,3 +271,77 @@ def comparar(chave_tipo, anterior, atual):
             f"{len(comparacao.sairam)} nomes saíram de uma vez. Isso quase sempre indica que uma das "
             "coletas veio incompleta. Confira antes de acreditar, ou colete de novo.")
     return comparacao
+
+
+# =============================================================================
+# LINHA DO TEMPO (histórico de quem entrou e saiu)
+# =============================================================================
+
+MODOS_HISTORICO = {"coleta": "Por coleta", "dia": "Por dia", "semana": "Por semana",
+                   "mes": "Por mês"}
+_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
+          "setembro", "outubro", "novembro", "dezembro"]
+
+
+def _data_da_coleta(varredura):
+    try:
+        return datetime.fromisoformat(varredura.get("data_hora"))
+    except (TypeError, ValueError):
+        return datetime.min
+
+
+def _chave_periodo(varredura, modo, indice):
+    d = _data_da_coleta(varredura)
+    if modo == "dia":
+        return d.strftime("%Y-%m-%d")
+    if modo == "semana":
+        ano, semana, _ = d.isocalendar()
+        return f"{ano}-{semana:02d}"
+    if modo == "mes":
+        return d.strftime("%Y-%m")
+    return indice                      # "coleta": cada coleta é seu próprio período
+
+
+def _rotulo_periodo(modo, coletas):
+    d = _data_da_coleta(coletas[-1])
+    if modo == "dia":
+        return d.strftime("%d/%m/%Y")
+    if modo == "semana":
+        segunda = d - timedelta(days=d.weekday())
+        domingo = segunda + timedelta(days=6)
+        return (f"Semana {d.isocalendar()[1]}  ·  {segunda:%d/%m} a {domingo:%d/%m/%Y}")
+    if modo == "mes":
+        return f"{_MESES[d.month - 1].capitalize()} de {d.year}"
+    return formatar_data(coletas[-1].get("data_hora"))
+
+
+def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False):
+    """
+    Lista de Comparacao, da mais recente para a mais antiga.
+
+    Cada período (coleta, dia, semana ou mês) é comparado com o fim do período
+    anterior, então o resultado é o saldo real: quem entrou e saiu e voltou
+    dentro do mesmo período não aparece. Coletas parciais ficam de fora por
+    padrão, porque geram falsos "saíram".
+    """
+    coletas = [v for v in carregar_varreduras(chave_tipo)
+               if incluir_parciais or v.get("completo", True)]
+    periodos = []                      # [(chave, [coletas])]
+    for i, v in enumerate(coletas):
+        chave = _chave_periodo(v, modo, i)
+        if periodos and periodos[-1][0] == chave:
+            periodos[-1][1].append(v)
+        else:
+            periodos.append((chave, [v]))
+    eventos = []
+    for j, (_, grupo) in enumerate(periodos):
+        if j > 0:
+            base = periodos[j - 1][1][-1]
+        elif len(grupo) > 1:
+            base = grupo[0]
+        else:
+            continue                   # primeira coleta de todas: nada para comparar
+        c = comparar(chave_tipo, base, grupo[-1])
+        c.rotulo = _rotulo_periodo(modo, grupo)
+        eventos.append(c)
+    return eventos[::-1]

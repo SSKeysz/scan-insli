@@ -13,7 +13,7 @@ from fpdf.enums import XPos, YPos
 
 from . import APP_NOME
 from .config import TIPOS
-from .dados import formatar_data
+from .dados import MODOS_HISTORICO, formatar_data
 
 # Cores do PDF (R, G, B), no estilo da logo
 ACENTO = (139, 61, 255)
@@ -257,4 +257,56 @@ def pdf_lista(caminho, varredura):
         ("Situação", "Completa" if completo else "Parcial", VERDE if completo else AMARELO),
     ])
     pdf.lista_nomes("Nomes", varredura["usuarios"], ACENTO)
+    pdf.output(str(caminho))
+
+
+# =============================================================================
+# HISTÓRICO (linha do tempo)
+# =============================================================================
+
+def _grupos_historico(historicos):
+    """[(nome do tipo, [Comparacao, ...])] só com os tipos que têm eventos."""
+    return [(TIPOS[chave]["nome"], eventos) for chave, eventos in historicos.items() if eventos]
+
+
+def texto_historico(historicos, modo):
+    """Linha do tempo em texto. historicos = {chave_tipo: [Comparacao, ...]}."""
+    linhas = [f"{APP_NOME} - Histórico ({MODOS_HISTORICO[modo].lower()})",
+              f"Gerado em {_agora()}", ""]
+    for nome, eventos in _grupos_historico(historicos):
+        linhas += ["=" * 60, f" {nome.upper()}", "=" * 60, ""]
+        for c in eventos:
+            linhas += [f"--- {c.rotulo} ---",
+                       f"Total: {c.total_antes} -> {c.total_depois} ({c.diferenca_texto})"]
+            linhas += [f"AVISO: {aviso}" for aviso in c.avisos]
+            linhas += _linhas_nomes("Entraram", c.entraram)
+            linhas += _linhas_nomes("Saíram", c.sairam)
+            linhas.append("")
+    if len(linhas) <= 3:
+        linhas.append("Ainda não há coletas suficientes para montar o histórico.")
+    return "\n".join(linhas)
+
+
+def pdf_historico(caminho, historicos, modo):
+    """PDF da linha do tempo, uma seção por período."""
+    pdf = _PDF(f"Histórico · {MODOS_HISTORICO[modo].lower()}")
+    pdf.add_page()
+    grupos = _grupos_historico(historicos)
+    if not grupos:
+        pdf.linha_info("Ainda não há coletas suficientes para montar o histórico.")
+    for nome, eventos in grupos:
+        pdf.titulo_secao(nome)
+        for c in eventos:
+            pdf.espaco_minimo(60)
+            pdf.linha_info(c.rotulo, cor=ACENTO, negrito=True)
+            for aviso in c.avisos:
+                pdf.linha_info(f"Aviso: {aviso}", cor=AMARELO, negrito=True)
+            cor_dif = VERDE if c.diferenca > 0 else VERMELHO if c.diferenca < 0 else TEXTO
+            pdf.blocos_numeros([
+                ("Antes", str(c.total_antes), TEXTO), ("Agora", str(c.total_depois), TEXTO),
+                ("Diferença", c.diferenca_texto, cor_dif),
+                ("Entraram", str(len(c.entraram)), VERDE), ("Saíram", str(len(c.sairam)), VERMELHO),
+            ])
+            pdf.lista_nomes("Entraram", c.entraram, VERDE)
+            pdf.lista_nomes("Saíram", c.sairam, VERMELHO)
     pdf.output(str(caminho))
