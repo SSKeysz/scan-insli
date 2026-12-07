@@ -8,7 +8,7 @@ from tkinter import messagebox
 import customtkinter as ctk
 
 from ..config import PASTA_DADOS, TIPOS
-from ..dados import MODOS_HISTORICO, linha_do_tempo
+from ..dados import MODOS_HISTORICO, linha_do_tempo, perfis_salvos
 from ..relatorios import pdf_historico, salvar_txt, texto_historico
 from . import tema
 from .aba_resultado import avisar_exportado, perguntar_destino
@@ -25,6 +25,9 @@ class AbaHistorico(ctk.CTkFrame):
         self._modo = "coleta"
         self._tipo = "seguidores"
         self._ordem_crescente = False
+        self._perfil = None          # None = todos os perfis
+        TODOS = "Todos os perfis"
+        self._todos = TODOS
 
         # Título e exportação
         barra = ctk.CTkFrame(self, fg_color="transparent")
@@ -63,6 +66,14 @@ class AbaHistorico(ctk.CTkFrame):
                                                  self._inverter_ordem, width=190)
         self.botao_ordem.pack(side="right", padx=(0, 14))
 
+        # Conta: evita misturar o histórico de perfis diferentes
+        conta = ctk.CTkFrame(self, fg_color="transparent")
+        conta.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(conta, text="Conta", font=tema.fonte(12, "bold"),
+                     text_color=tema.TEXTO_SUAVE).pack(side="left", padx=(2, 8))
+        self.menu_perfil = tema.menu_opcoes(conta, [TODOS], self._trocar_perfil, width=240)
+        self.menu_perfil.pack(side="left")
+
         self.rolagem = ctk.CTkScrollableFrame(self, fg_color="transparent",
                                               scrollbar_button_color=tema.BORDA,
                                               scrollbar_button_hover_color=tema.ACENTO)
@@ -83,6 +94,20 @@ class AbaHistorico(ctk.CTkFrame):
         self._tipo = next(k for k, t in TIPOS.items() if t["nome"] == nome)
         self._desenhar()
 
+    def _trocar_perfil(self, nome):
+        self._perfil = None if nome == self._todos else nome.lstrip("@")
+        self._ler_dados()
+        self._desenhar()
+
+    def _atualizar_perfis(self):
+        """Lista as contas conhecidas; começa pela conta da coleta mais recente."""
+        perfis = perfis_salvos()
+        valores = [self._todos] + [f"@{p}" for p in perfis]
+        self.menu_perfil.configure(values=valores)
+        if self._perfil not in perfis:          # primeira vez, ou a conta sumiu
+            self._perfil = perfis[0] if perfis else None
+        self.menu_perfil.set(f"@{self._perfil}" if self._perfil else self._todos)
+
     def _trocar_modo(self, nome):
         self._modo = next(k for k, v in MODOS_HISTORICO.items() if v == nome)
         self._ler_dados()
@@ -98,7 +123,8 @@ class AbaHistorico(ctk.CTkFrame):
 
     def _ler_dados(self, modo=None):
         incluir = self.var_parciais.get()
-        self.historicos = {chave: linha_do_tempo(chave, modo or self._modo, incluir)
+        self.historicos = {chave: linha_do_tempo(chave, modo or self._modo, incluir,
+                                                 self._perfil)
                            for chave in TIPOS}
 
     @staticmethod
@@ -114,6 +140,7 @@ class AbaHistorico(ctk.CTkFrame):
         if not forcar and assinatura is not None and assinatura == self._assinatura:
             return
         self._assinatura = assinatura
+        self._atualizar_perfis()
         self._ler_dados()
         self._desenhar()
 
@@ -132,8 +159,8 @@ class AbaHistorico(ctk.CTkFrame):
             ctk.CTkLabel(c, text=f"Ainda não há histórico de {nome}", font=tema.fonte(15, "bold"),
                          text_color=tema.AMARELO).pack(anchor="w", padx=24, pady=(20, 4))
             tema.texto_suave(c, "O histórico precisa de pelo menos duas coletas completas "
-                                "de períodos diferentes (ou duas no mesmo período, no modo "
-                                "escolhido). Colete de novo em outro dia.",
+                                "dessa conta. Colete de novo em outro dia. Coletas parciais não "
+                                "contam (ligue \"Incluir parciais\" para vê-las).",
                              largura=760).pack(anchor="w", padx=24, pady=(0, 20))
             return
         for c in eventos[:MAX_EVENTOS]:
@@ -146,20 +173,50 @@ class AbaHistorico(ctk.CTkFrame):
     def _cartao_evento(self, c):
         cartao = tema.cartao(self.rolagem)
         cabeca = ctk.CTkFrame(cartao, fg_color="transparent")
-        cabeca.pack(fill="x", padx=22, pady=(16, 6))
+        cabeca.pack(fill="x", padx=22, pady=(16, 2))
         ctk.CTkLabel(cabeca, text="●", font=tema.fonte(16, "bold"),
                      text_color=tema.MAGENTA).pack(side="left", padx=(0, 8))
         ctk.CTkLabel(cabeca, text=c.rotulo, font=tema.fonte(16, "bold"),
                      text_color=tema.TEXTO).pack(side="left")
+        if c.inicial:
+            ctk.CTkLabel(cabeca, text=f"{c.total_depois} nomes", font=tema.fonte(14, "bold"),
+                         text_color=tema.TEXTO_SUAVE).pack(side="right")
+            nota = ("Primeira coleta: é o ponto de partida. As mudanças aparecem a partir da "
+                    "próxima coleta.")
+            if c.esperado_depois:
+                nota += f"  O perfil mostrava {c.esperado_depois}."
+            ctk.CTkLabel(cartao, text=nota, font=tema.fonte(13), text_color=tema.TEXTO_SUAVE,
+                         wraplength=860, justify="left", anchor="w").pack(
+                anchor="w", padx=22, pady=(4, 16))
+            return cartao
         cor = tema.VERDE if c.diferenca > 0 else tema.VERMELHO if c.diferenca < 0 else tema.TEXTO_SUAVE
         ctk.CTkLabel(cabeca, text=f"{c.total_antes} → {c.total_depois}   ({c.diferenca_texto})",
                      font=tema.fonte(14, "bold"), text_color=cor).pack(side="right")
+        # linha pequena: o contador do perfil na hora de cada coleta + nº de coletas
+        detalhes = []
+        if c.esperado_antes and c.esperado_depois:
+            detalhes.append(f"perfil mostrava {c.esperado_antes} → {c.esperado_depois}")
+        elif c.esperado_depois:
+            detalhes.append(f"perfil mostrava {c.esperado_depois}")
+        if c.n_coletas > 1:
+            detalhes.append(f"{c.n_coletas} coletas neste período")
+        if detalhes:
+            ctk.CTkLabel(cartao, text="   ·   ".join(detalhes), font=tema.fonte(12),
+                         text_color=tema.TEXTO_SUAVE, anchor="w").pack(
+                anchor="w", padx=(46, 22), pady=(0, 6))
         for aviso in c.avisos:
             ctk.CTkLabel(cartao, text=f"⚠  {aviso}", font=tema.fonte(12, "bold"),
                          text_color=tema.AMARELO, wraplength=860, justify="left",
                          anchor="w").pack(anchor="w", padx=22, pady=(0, 4))
-        self._lista(cartao, "Entraram", c.entraram, tema.VERDE)
-        self._lista(cartao, "Saíram", c.sairam, tema.VERMELHO)
+        if not c.entraram and not c.sairam and not c.passageiros:
+            ctk.CTkLabel(cartao, text="Nenhuma mudança neste período.", font=tema.fonte(13),
+                         text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=22, pady=(6, 6))
+        else:
+            self._lista(cartao, c.texto_entraram, c.entraram, tema.VERDE)
+            self._lista(cartao, c.texto_sairam, c.sairam, tema.VERMELHO)
+        if c.passageiros:
+            self._lista(cartao, "Entraram e saíram dentro deste período (não contam no saldo)",
+                        c.passageiros, tema.AMARELO)
         ctk.CTkFrame(cartao, fg_color="transparent", height=10).pack()
         return cartao
 

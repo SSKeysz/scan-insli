@@ -11,7 +11,7 @@ import customtkinter as ctk
 
 from ..coletor import Coletor
 from ..config import TIPOS
-from ..dados import salvar_lista
+from ..dados import perfil_da_url, salvar_lista
 from ..navegador import (NavegadorIndisponivel, abrir_navegador, escolher_aba_automatica,
                          listar_abas, tipo_oposto_na_url)
 from . import tema
@@ -357,7 +357,8 @@ class AbaEscanear(ctk.CTkFrame):
             self._log("Coleta descartada.")
             return
 
-        caminho = salvar_lista(tipo["chave"], usuarios, completo, pagina, esperado)
+        caminho = salvar_lista(tipo["chave"], usuarios, completo, pagina, esperado,
+                               perfil_da_url(pagina))
         self._situacao("Salvo ✓" if completo else "Salvo (parcial)",
                        tema.VERDE if completo else tema.AMARELO)
         self._log(f"{len(usuarios)} nomes salvos em {caminho.name}")

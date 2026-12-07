@@ -39,6 +39,15 @@ def extrair_usuarios(links):
     return usuarios
 
 
+def perfil_da_url(url):
+    """Dono da conta, tirado do endereço da página (instagram.com/fulano/followers/)."""
+    caminho = urlsplit(url or "").path
+    primeiro = caminho.strip("/").split("/")[0] if caminho.strip("/") else ""
+    if _REGEX_NOME_VALIDO.match(primeiro.lower()) and primeiro.lower() not in CAMINHOS_RESERVADOS:
+        return primeiro.lower()
+    return None
+
+
 # Descrição da foto de perfil (atributo "alt" da imagem), em vários idiomas:
 #   "Foto do perfil de fulano" / "Foto de perfil de fulano" / "Foto del perfil de fulano"
 #   "fulano's profile picture" / "Profile picture of fulano"
@@ -127,7 +136,7 @@ def _caminho_para_salvar(chave_tipo):
     return caminho
 
 
-def salvar_lista(chave_tipo, usuarios, completo, pagina, esperado=None):
+def salvar_lista(chave_tipo, usuarios, completo, pagina, esperado=None, perfil=None):
     """Salva uma coleta em JSON e devolve o caminho do arquivo criado."""
     caminho = _caminho_para_salvar(chave_tipo)
     dados = {
@@ -137,6 +146,7 @@ def salvar_lista(chave_tipo, usuarios, completo, pagina, esperado=None):
         "completo": completo,          # False = coleta interrompida (parcial)
         "total": len(usuarios),
         "esperado": esperado,          # número que o perfil mostrava na hora
+        "perfil": perfil,              # dono da conta cuja lista foi coletada
         "usuarios": sorted(usuarios),
     }
     with open(caminho, "w", encoding="utf-8") as arquivo:
@@ -219,6 +229,29 @@ class Comparacao:
     sairam: list = field(default_factory=list)
     avisos: list = field(default_factory=list)
     rotulo: str = ""        # nome do período na linha do tempo ("Semana 49...")
+    inicial: bool = False   # primeira coleta: só ponto de partida, sem comparação
+    passageiros: list = field(default_factory=list)  # entraram e saíram no mesmo período
+    n_coletas: int = 1      # coletas dentro do período
+
+    @property
+    def perfil(self):
+        return self.atual.get("perfil") or self.anterior.get("perfil")
+
+    @property
+    def esperado_antes(self):
+        return self.anterior.get("esperado")
+
+    @property
+    def esperado_depois(self):
+        return self.atual.get("esperado")
+
+    @property
+    def texto_entraram(self):
+        return textos_mudanca(self.tipo, self.perfil)[0]
+
+    @property
+    def texto_sairam(self):
+        return textos_mudanca(self.tipo, self.perfil)[1]
 
     @property
     def nome_tipo(self):
@@ -241,6 +274,20 @@ class Comparacao:
         return f"+{self.diferenca}" if self.diferenca > 0 else str(self.diferenca)
 
 
+def textos_mudanca(chave_tipo, perfil=None):
+    """
+    Títulos das listas de mudança, conforme o tipo:
+      Seguidores: quem começou / parou de seguir o dono da conta
+      Seguindo:   quem o dono da conta começou / parou de seguir
+    """
+    dono = f"@{perfil}" if perfil else None
+    if chave_tipo == "seguidores":
+        alvo = dono or "você"
+        return f"Começaram a seguir {alvo}", f"Pararam de seguir {alvo}"
+    quem = dono or "Você"
+    return f"{quem} começou a seguir", f"{quem} parou de seguir"
+
+
 def comparar(chave_tipo, anterior, atual):
     """Compara duas coletas do mesmo tipo (a mais antiga vira 'anterior')."""
     if anterior.get("data_hora", "") > atual.get("data_hora", ""):
@@ -255,6 +302,10 @@ def comparar(chave_tipo, anterior, atual):
         entraram=sorted(depois - antes),
         sairam=sorted(antes - depois),
     )
+    pa, pb = anterior.get("perfil"), atual.get("perfil")
+    if pa and pb and pa != pb:
+        comparacao.avisos.append(
+            f"Estas coletas são de perfis diferentes (@{pa} e @{pb}). A comparação não faz sentido.")
     for dados in (anterior, atual):
         esperado, total = dados.get("esperado"), len(dados["usuarios"])
         if esperado and dados.get("completo", True) and total < esperado * 0.95 - 5:
@@ -315,16 +366,33 @@ def _rotulo_periodo(modo, coletas):
     return formatar_data(coletas[-1].get("data_hora"))
 
 
-def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False):
+def do_mesmo_perfil(varreduras, perfil):
+    """Filtra pelas coletas desse perfil. Coletas antigas, sem perfil gravado, ficam junto."""
+    if not perfil:
+        return list(varreduras)
+    return [v for v in varreduras if not v.get("perfil") or v.get("perfil") == perfil]
+
+
+def perfis_salvos():
+    """Perfis que aparecem nas coletas salvas, do mais usado recentemente para o menos."""
+    perfis = []
+    for v in todas_varreduras():          # da mais nova para a mais antiga
+        if v.get("perfil") and v["perfil"] not in perfis:
+            perfis.append(v["perfil"])
+    return perfis
+
+
+def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False, perfil=None):
     """
     Lista de Comparacao, da mais recente para a mais antiga.
 
     Cada período (coleta, dia, semana ou mês) é comparado com o fim do período
     anterior, então o resultado é o saldo real: quem entrou e saiu e voltou
-    dentro do mesmo período não aparece. Coletas parciais ficam de fora por
-    padrão, porque geram falsos "saíram".
+    dentro do mesmo período não conta como mudança (aparece em "passageiros").
+    Coletas parciais ficam de fora por padrão, porque geram falsos "saíram".
+    A primeira coleta de todas vira um cartão "inicial" (ponto de partida).
     """
-    coletas = [v for v in carregar_varreduras(chave_tipo)
+    coletas = [v for v in do_mesmo_perfil(carregar_varreduras(chave_tipo), perfil)
                if incluir_parciais or v.get("completo", True)]
     periodos = []                      # [(chave, [coletas])]
     for i, v in enumerate(coletas):
@@ -337,11 +405,21 @@ def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False):
     for j, (_, grupo) in enumerate(periodos):
         if j > 0:
             base = periodos[j - 1][1][-1]
+            intermediarias = grupo[:-1]
         elif len(grupo) > 1:
             base = grupo[0]
+            intermediarias = grupo[1:-1]
         else:
-            continue                   # primeira coleta de todas: nada para comparar
+            c = Comparacao(tipo=chave_tipo, anterior=grupo[0], atual=grupo[0], inicial=True)
+            c.rotulo = _rotulo_periodo(modo, grupo)
+            eventos.append(c)
+            continue
         c = comparar(chave_tipo, base, grupo[-1])
         c.rotulo = _rotulo_periodo(modo, grupo)
+        c.n_coletas = len(grupo)
+        # Quem apareceu numa coleta do meio mas não está no começo nem no fim
+        fixos = set(base["usuarios"]) | set(grupo[-1]["usuarios"])
+        passou = set().union(*(set(v["usuarios"]) for v in intermediarias)) if intermediarias else set()
+        c.passageiros = sorted(passou - fixos)
         eventos.append(c)
     return eventos[::-1]

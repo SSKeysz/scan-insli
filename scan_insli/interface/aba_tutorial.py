@@ -38,6 +38,11 @@ BOAS_PRATICAS = [
     "sobrescrevem (a segunda vira _2).",
     "Evite coletar muitas vezes por dia. As pausas aleatórias existem para não sobrecarregar o site.",
     "Use só nas suas próprias listas. Automação pode ir contra os termos de uso de algumas redes sociais.",
+    "O app guarda de qual conta é cada coleta (lida do endereço da página). Se você testar "
+    "mais de uma conta, o Resultado e o Histórico não misturam: escolha a conta no Histórico.",
+    "No Histórico, cada período mostra o saldo: quem entrou e saiu dentro do mesmo período "
+    "aparece à parte e não conta. A linha \"perfil mostrava\" é o número do perfil no Instagram "
+    "na hora da coleta, para você comparar antes de escanear de novo.",
     "Na aba Histórico você vê a linha do tempo de quem entrou e saiu, por coleta, dia, semana "
     "ou mês, e exporta em PDF ou TXT. Coletas parciais ficam de fora por padrão.",
     "Comparações com coletas parciais podem mostrar falsos \"saíram\". Prefira coletas completas.",

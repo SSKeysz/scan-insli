@@ -11,8 +11,8 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from ..config import PASTA_DADOS, TIPOS
-from ..dados import (carregar_varreduras, comparar, formatar_data, mapa_rotulos,
-                     todas_varreduras)
+from ..dados import (carregar_varreduras, comparar, do_mesmo_perfil, formatar_data,
+                     mapa_rotulos, todas_varreduras)
 from ..relatorios import (pdf_comparacoes, pdf_lista, salvar_txt, texto_comparacoes,
                           texto_lista)
 from . import tema
@@ -67,6 +67,9 @@ class SecaoComparacao(ctk.CTkFrame):
         topo.pack(fill="x", padx=24, pady=(18, 10))
         ctk.CTkLabel(topo, text=self.tipo["nome"], font=tema.fonte(20, "bold"),
                      text_color=tema.TEXTO).pack(side="left")
+        self.rotulo_perfil = ctk.CTkLabel(topo, text="", font=tema.fonte(14, "bold"),
+                                          text_color=tema.MAGENTA)
+        self.rotulo_perfil.pack(side="left", padx=(12, 0))
 
         seletores = ctk.CTkFrame(topo, fg_color="transparent")
         seletores.pack(side="right")
@@ -104,17 +107,22 @@ class SecaoComparacao(ctk.CTkFrame):
 
         self.numeros = ctk.CTkFrame(self.painel_resultado, fg_color="transparent")
         self.numeros.pack(fill="x", pady=(0, 12))
-        self.valores = {}
+        self.valores, self.subtitulos, self.nomes_blocos = {}, {}, {}
         for i, titulo in enumerate(("Antes", "Agora", "Diferença", "Entraram", "Saíram")):
             self.numeros.grid_columnconfigure(i, weight=1, uniform="numeros")
             bloco = ctk.CTkFrame(self.numeros, fg_color=tema.CARTAO_2, corner_radius=14)
             bloco.grid(row=0, column=i, sticky="ew", padx=(0 if i == 0 else 6, 0))
-            ctk.CTkLabel(bloco, text=titulo.upper(), font=tema.fonte(11, "bold"),
-                         text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=16, pady=(12, 0))
+            nome_bloco = ctk.CTkLabel(bloco, text=titulo.upper(), font=tema.fonte(11, "bold"),
+                                      text_color=tema.TEXTO_SUAVE)
+            nome_bloco.pack(anchor="w", padx=16, pady=(12, 0))
             valor = ctk.CTkLabel(bloco, text="0", font=tema.fonte(26, "bold"),
                                  text_color=tema.TEXTO)
-            valor.pack(anchor="w", padx=16, pady=(0, 12))
-            self.valores[titulo] = valor
+            valor.pack(anchor="w", padx=16, pady=(0, 0))
+            # linha pequena: o número que o perfil mostrava na hora da coleta
+            sub = ctk.CTkLabel(bloco, text=" ", font=tema.fonte(11), text_color=tema.TEXTO_SUAVE)
+            sub.pack(anchor="w", padx=16, pady=(0, 10))
+            self.valores[titulo], self.subtitulos[titulo] = valor, sub
+            self.nomes_blocos[titulo] = nome_bloco
 
         listas = ctk.CTkFrame(self.painel_resultado, fg_color="transparent")
         listas.pack(fill="both", expand=True)
@@ -135,6 +143,10 @@ class SecaoComparacao(ctk.CTkFrame):
     def recarregar(self):
         """Relê os arquivos e compara as duas coletas mais recentes."""
         varreduras = list(reversed(carregar_varreduras(self.chave)))   # mais nova primeiro
+        # Só coletas da mesma conta da coleta mais recente (testar duas contas não mistura)
+        perfil = varreduras[0].get("perfil") if varreduras else None
+        varreduras = do_mesmo_perfil(varreduras, perfil)
+        self.rotulo_perfil.configure(text=f"@{perfil}" if perfil else "")
         self.mapa = mapa_rotulos(varreduras)
         rotulos = list(self.mapa) or ["—"]
         estado = "normal" if len(varreduras) >= 2 else "disabled"
@@ -198,9 +210,17 @@ class SecaoComparacao(ctk.CTkFrame):
                                    ("Entraram", len(c.entraram), tema.VERDE),
                                    ("Saíram", len(c.sairam), tema.VERMELHO)):
             self.valores[titulo].configure(text=str(valor), text_color=cor)
+        # nomes dos blocos conforme o tipo (Seguidores x Seguindo)
+        novos, saidos = ("NOVOS", "PARARAM") if c.tipo == "seguidores" else ("COMEÇOU", "PAROU")
+        self.nomes_blocos["Entraram"].configure(text=novos)
+        self.nomes_blocos["Saíram"].configure(text=saidos)
+        # "no perfil: 787", pequenininho, quando a coleta guardou esse número
+        for chave, dados_coleta in (("Antes", c.anterior), ("Agora", c.atual)):
+            esperado = dados_coleta.get("esperado")
+            self.subtitulos[chave].configure(text=f"perfil mostrava {esperado}" if esperado else " ")
 
         for titulo, caixa, (nome, nomes) in zip(self.titulos_listas, self.caixas,
-                                                (("Entraram", c.entraram), ("Saíram", c.sairam))):
+                                                ((c.texto_entraram, c.entraram), (c.texto_sairam, c.sairam))):
             titulo.configure(text=f"{nome} ({len(nomes)})")
             tema.preencher_caixa(caixa, [f"@{n}" for n in nomes] or ["(ninguém)"])
 

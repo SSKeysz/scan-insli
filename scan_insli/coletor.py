@@ -27,7 +27,8 @@ from datetime import datetime
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from . import config
-from .dados import endereco_da_lista, extrair_de_fotos, extrair_usuarios, ler_pedaco_da_lista
+from .dados import (endereco_da_lista, extrair_de_fotos, extrair_usuarios, ler_pedaco_da_lista,
+                    perfil_da_url)
 from .navegador import SessaoAba, ativar_aba, restaurar_janela
 
 # Caminhos de um nível só ("/algo/"), usados para avisar sobre links ignorados
@@ -474,7 +475,9 @@ class Coletor(threading.Thread):
                                       "Confira se a janela da lista está aberta."))
                 return
 
-            self.fila.put(("log", f"Lista encontrada. Coletando {self.tipo['nome']}..."))
+            perfil = perfil_da_url(self.info_aba.get("url", ""))
+            dono = f" de @{perfil}" if perfil else ""
+            self.fila.put(("log", f"Lista encontrada. Coletando {self.tipo['nome']}{dono}..."))
 
             # Total que o perfil mostra: serve para saber se a lista travou no meio
             self._ler_total_esperado(aba)

@@ -43,6 +43,15 @@ def _linhas_nomes(titulo, nomes):
     return linhas
 
 
+def _perfil_mostrava(c):
+    """'No perfil: 787 -> 785' quando os números foram guardados na coleta."""
+    if c.esperado_antes and c.esperado_depois and not c.inicial:
+        return f"Contador do perfil: {c.esperado_antes} -> {c.esperado_depois}"
+    if c.esperado_depois:
+        return f"Contador do perfil: {c.esperado_depois}"
+    return ""
+
+
 def texto_comparacoes(comparacoes):
     """Relatório em texto de uma ou mais comparações."""
     linhas = [f"{APP_NOME} - Relatório de comparação", f"Gerado em {_agora()}", ""]
@@ -51,6 +60,7 @@ def texto_comparacoes(comparacoes):
             "=" * 60,
             f" {c.nome_tipo.upper()}",
             "=" * 60,
+            *([f"Conta: @{c.perfil}"] if c.perfil else []),
             f"Anterior: {formatar_data(c.anterior.get('data_hora'))}  ({c.anterior['_arquivo']})",
             f"Atual:    {formatar_data(c.atual.get('data_hora'))}  ({c.atual['_arquivo']})",
         ]
@@ -60,10 +70,11 @@ def texto_comparacoes(comparacoes):
             f"Total antes:  {c.total_antes}",
             f"Total agora:  {c.total_depois}",
             f"Diferença:    {c.diferenca_texto}",
+            *([_perfil_mostrava(c)] if _perfil_mostrava(c) else []),
             "",
-            *_linhas_nomes("Entraram", c.entraram),
+            *_linhas_nomes(c.texto_entraram, c.entraram),
             "",
-            *_linhas_nomes("Saíram", c.sairam),
+            *_linhas_nomes(c.texto_sairam, c.sairam),
             "",
         ]
     return "\n".join(linhas)
@@ -228,6 +239,10 @@ def pdf_comparacoes(caminho, comparacoes):
             f"De {formatar_data(c.anterior.get('data_hora'))} para "
             f"{formatar_data(c.atual.get('data_hora'))}"
         )
+        if c.perfil:
+            pdf.linha_info(f"Conta: @{c.perfil}")
+        if _perfil_mostrava(c):
+            pdf.linha_info(_perfil_mostrava(c))
         for aviso in c.avisos:
             pdf.linha_info(f"Aviso: {aviso}", cor=AMARELO, negrito=True)
         cor_dif = VERDE if c.diferenca > 0 else VERMELHO if c.diferenca < 0 else TEXTO
@@ -235,11 +250,11 @@ def pdf_comparacoes(caminho, comparacoes):
             ("Antes", str(c.total_antes), TEXTO),
             ("Agora", str(c.total_depois), TEXTO),
             ("Diferença", c.diferenca_texto, cor_dif),
-            ("Entraram", str(len(c.entraram)), VERDE),
-            ("Saíram", str(len(c.sairam)), VERMELHO),
+            ("Novos" if c.tipo == "seguidores" else "Começou", str(len(c.entraram)), VERDE),
+            ("Pararam" if c.tipo == "seguidores" else "Parou", str(len(c.sairam)), VERMELHO),
         ])
-        pdf.lista_nomes("Entraram", c.entraram, VERDE)
-        pdf.lista_nomes("Saíram", c.sairam, VERMELHO)
+        pdf.lista_nomes(c.texto_entraram, c.entraram, VERDE)
+        pdf.lista_nomes(c.texto_sairam, c.sairam, VERMELHO)
         pdf.ln(4)
     pdf.output(str(caminho))
 
@@ -275,12 +290,27 @@ def texto_historico(historicos, modo):
               f"Gerado em {_agora()}", ""]
     for nome, eventos in _grupos_historico(historicos):
         linhas += ["=" * 60, f" {nome.upper()}", "=" * 60, ""]
+        if eventos[0].perfil:
+            linhas += [f"Conta: @{eventos[0].perfil}", ""]
         for c in eventos:
+            if c.inicial:
+                linhas += [f"--- {c.rotulo} ---",
+                           f"Primeira coleta (ponto de partida): {c.total_depois} nomes"]
+                if _perfil_mostrava(c):
+                    linhas.append(_perfil_mostrava(c))
+                linhas.append("")
+                continue
             linhas += [f"--- {c.rotulo} ---",
                        f"Total: {c.total_antes} -> {c.total_depois} ({c.diferenca_texto})"]
+            if _perfil_mostrava(c):
+                linhas.append(_perfil_mostrava(c))
+            if c.n_coletas > 1:
+                linhas.append(f"Coletas neste período: {c.n_coletas}")
             linhas += [f"AVISO: {aviso}" for aviso in c.avisos]
-            linhas += _linhas_nomes("Entraram", c.entraram)
-            linhas += _linhas_nomes("Saíram", c.sairam)
+            linhas += _linhas_nomes(c.texto_entraram, c.entraram)
+            linhas += _linhas_nomes(c.texto_sairam, c.sairam)
+            if c.passageiros:
+                linhas += _linhas_nomes("Entraram e saíram no mesmo período", c.passageiros)
             linhas.append("")
     if len(linhas) <= 3:
         linhas.append("Ainda não há coletas suficientes para montar o histórico.")
@@ -295,18 +325,27 @@ def pdf_historico(caminho, historicos, modo):
     if not grupos:
         pdf.linha_info("Ainda não há coletas suficientes para montar o histórico.")
     for nome, eventos in grupos:
-        pdf.titulo_secao(nome)
+        pdf.titulo_secao(nome + (f"  ·  @{eventos[0].perfil}" if eventos[0].perfil else ""))
         for c in eventos:
             pdf.espaco_minimo(60)
             pdf.linha_info(c.rotulo, cor=ACENTO, negrito=True)
+            if c.inicial:
+                pdf.linha_info(f"Primeira coleta (ponto de partida): {c.total_depois} nomes. "
+                               + _perfil_mostrava(c))
+                continue
+            if _perfil_mostrava(c):
+                pdf.linha_info(_perfil_mostrava(c))
             for aviso in c.avisos:
                 pdf.linha_info(f"Aviso: {aviso}", cor=AMARELO, negrito=True)
             cor_dif = VERDE if c.diferenca > 0 else VERMELHO if c.diferenca < 0 else TEXTO
             pdf.blocos_numeros([
                 ("Antes", str(c.total_antes), TEXTO), ("Agora", str(c.total_depois), TEXTO),
                 ("Diferença", c.diferenca_texto, cor_dif),
-                ("Entraram", str(len(c.entraram)), VERDE), ("Saíram", str(len(c.sairam)), VERMELHO),
+                ("Novos" if c.tipo == "seguidores" else "Começou", str(len(c.entraram)), VERDE),
+                ("Pararam" if c.tipo == "seguidores" else "Parou", str(len(c.sairam)), VERMELHO),
             ])
-            pdf.lista_nomes("Entraram", c.entraram, VERDE)
-            pdf.lista_nomes("Saíram", c.sairam, VERMELHO)
+            pdf.lista_nomes(c.texto_entraram, c.entraram, VERDE)
+            pdf.lista_nomes(c.texto_sairam, c.sairam, VERMELHO)
+            if c.passageiros:
+                pdf.lista_nomes("Entraram e saíram no mesmo período", c.passageiros, AMARELO)
     pdf.output(str(caminho))
