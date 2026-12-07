@@ -215,8 +215,12 @@ class AbaHistorico(ctk.CTkFrame):
             self._lista(cartao, c.texto_entraram, c.entraram, tema.VERDE)
             self._lista(cartao, c.texto_sairam, c.sairam, tema.VERMELHO)
         if c.passageiros:
-            self._lista(cartao, "Entraram e saíram dentro deste período (não contam no saldo)",
-                        c.passageiros, tema.AMARELO)
+            self._lista(cartao, c.texto_passageiros, c.passageiros, tema.AMARELO)
+            ctk.CTkLabel(cartao, text="Essas contas aparecem só numa coleta do meio do período: "
+                                      "não estavam no começo nem estão no fim, por isso as duas "
+                                      "listas de cima (que mostram o resultado final) não as contam.",
+                         font=tema.fonte(12), text_color=tema.TEXTO_SUAVE, wraplength=860,
+                         justify="left", anchor="w").pack(anchor="w", padx=22, pady=(2, 0))
         ctk.CTkFrame(cartao, fg_color="transparent", height=10).pack()
         return cartao
 

@@ -254,6 +254,10 @@ class Comparacao:
         return textos_mudanca(self.tipo, self.perfil)[1]
 
     @property
+    def texto_passageiros(self):
+        return texto_passageiros(self.tipo, self.perfil)
+
+    @property
     def nome_tipo(self):
         return TIPOS[self.tipo]["nome"]
 
@@ -286,6 +290,14 @@ def textos_mudanca(chave_tipo, perfil=None):
         return f"Começaram a seguir {alvo}", f"Pararam de seguir {alvo}"
     quem = dono or "Você"
     return f"{quem} começou a seguir", f"{quem} parou de seguir"
+
+
+def texto_passageiros(chave_tipo, perfil=None):
+    """Quem começou e já parou de seguir dentro do mesmo período."""
+    dono = f"@{perfil}" if perfil else None
+    if chave_tipo == "seguidores":
+        return f"Começaram e já pararam de seguir {dono or 'você'}"
+    return f"{dono or 'Você'} começou e já parou de seguir"
 
 
 def comparar(chave_tipo, anterior, atual):

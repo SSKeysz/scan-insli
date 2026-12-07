@@ -310,7 +310,7 @@ def texto_historico(historicos, modo):
             linhas += _linhas_nomes(c.texto_entraram, c.entraram)
             linhas += _linhas_nomes(c.texto_sairam, c.sairam)
             if c.passageiros:
-                linhas += _linhas_nomes("Entraram e saíram no mesmo período", c.passageiros)
+                linhas += _linhas_nomes(c.texto_passageiros, c.passageiros)
             linhas.append("")
     if len(linhas) <= 3:
         linhas.append("Ainda não há coletas suficientes para montar o histórico.")
@@ -347,5 +347,5 @@ def pdf_historico(caminho, historicos, modo):
             pdf.lista_nomes(c.texto_entraram, c.entraram, VERDE)
             pdf.lista_nomes(c.texto_sairam, c.sairam, VERMELHO)
             if c.passageiros:
-                pdf.lista_nomes("Entraram e saíram no mesmo período", c.passageiros, AMARELO)
+                pdf.lista_nomes(c.texto_passageiros, c.passageiros, AMARELO)
     pdf.output(str(caminho))
