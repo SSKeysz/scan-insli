@@ -177,8 +177,9 @@ class AbaHistorico(ctk.CTkFrame):
             completas = [x for x in linhas if x[2]]
             resumo[chave] = completas[0][1] if completas else None
             achou = achou or any(x[1] for x in linhas)
-        textos = {"seguidores": ("segue você", "não segue você"),
-                  "seguindo": ("você segue", "você não segue")}
+        dono = f"@{self._perfil}" if self._perfil else "você"
+        textos = {"seguidores": (f"segue {dono}", f"não segue {dono}"),
+                  "seguindo": (f"{dono} segue", f"{dono} não segue")}
         for chave, valor in resumo.items():
             sim, nao = textos[chave]
             if valor is None:

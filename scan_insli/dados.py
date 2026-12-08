@@ -479,17 +479,23 @@ def coleta_oposta(chave_tipo, perfil, referencia_iso, _cache=None):
 
 def marcas_de_relacao(c, nomes, _cache=None):
     """
-    Para cada nome, diz se ele aparece na lista contrária:
-      Seguidores: "você segue" / "você não segue"
-      Seguindo:   "te segue"   / "não te segue"
+    Para cada nome, diz se ele aparece na lista contrária. "Dono" é a conta escaneada
+    (ou "você", se o perfil não foi gravado):
+      Seguidores: "@dono segue" / "@dono não segue"   (o dono segue essa pessoa de volta?)
+      Seguindo:   "segue @dono" / "não segue @dono"   (essa pessoa segue o dono de volta?)
     Devolve ({nome: marca}, coleta_usada). Sem coleta da outra lista: ({}, None).
     """
     oposta = coleta_oposta(c.tipo, c.perfil, c.atual.get("data_hora"), _cache)
     if not oposta or not nomes:
         return {}, oposta
     conjunto = set(oposta["usuarios"])
-    sim, nao = (("você segue", "você não segue") if c.tipo == "seguidores"
-                else ("te segue", "não te segue"))
+    dono = f"@{c.perfil}" if c.perfil else None
+    if c.tipo == "seguidores":
+        sim, nao = ((f"{dono} segue", f"{dono} não segue") if dono
+                    else ("você segue", "você não segue"))
+    else:
+        sim, nao = ((f"segue {dono}", f"não segue {dono}") if dono
+                    else ("te segue", "não te segue"))
     return {n: (sim if n in conjunto else nao) for n in nomes}, oposta
 
 

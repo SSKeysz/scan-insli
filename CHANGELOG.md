@@ -1,5 +1,13 @@
 # Notas das atualizações — Scan Insli
 
+## v2.7.3 — Marcas com o nome da conta escaneada
+- As marcas do cruzamento agora usam o **@ da conta escaneada**, em vez de "você". Isso importa
+  quando você escaneia a conta de outra pessoa:
+  - **Seguidores:** `@conta segue` / `@conta não segue` (a conta segue essa pessoa de volta?);
+  - **Seguindo:** `segue @conta` / `não segue @conta` (a pessoa segue a conta de volta?).
+- A busca por usuário usa o mesmo texto. Em coletas sem perfil gravado, continua "você".
+
+
 ## v2.7.2 — Tutorial reorganizado
 - O Tutorial agora tem três partes: **1. Escanear uma lista** (5 passos), **2. Ver quem começou e
   quem parou de seguir** (um cartão para cada recurso: Resultado, Histórico, marcas "você segue" /

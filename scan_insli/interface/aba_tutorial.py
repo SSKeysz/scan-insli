@@ -26,7 +26,7 @@ PASSOS = [
      "para não perder ninguém. Acompanhe pelo registro na tela. \"Parar\" interrompe, e a lista "
      "fica salva como parcial."),
     ("Repita com a outra lista",
-     "Para ter também a lista de quem você segue, repita os passos 2 a 4 com Seguindo. Cada "
+     "Para ter também a lista de quem a conta segue, repita os passos 2 a 4 com Seguindo. Cada "
      "lista é salva separada, com a data e a conta."),
 ]
 
@@ -44,12 +44,13 @@ ABAS = [
      "o cartão avisa que não dá para comparar (isso NÃO quer dizer que ninguém mudou): use o "
      "Resultado para comparar duas datas. A lista amarela mostra quem começou e já parou de "
      "seguir no meio do período."),
-    ("As marcas \"você segue\" e \"te segue\"",
-     "Ao lado dos nomes aparece \"você segue / você não segue\" (em Seguidores) ou \"te segue / "
-     "não te segue\" (em Seguindo). Elas vêm da última coleta da outra lista, então só aparecem "
-     "se você já coletou as duas. Use para conferir no Instagram só quem importa, sem escanear "
-     "as duas listas de novo. Se a outra coleta for antiga, a marca pode estar desatualizada: o "
-     "app mostra a data dela."),
+    ("As marcas \"@conta segue\" e \"segue @conta\"",
+     "Ao lado dos nomes o app mostra a relação com a conta escaneada (@conta). Em Seguidores: "
+     "\"@conta segue\" ou \"@conta não segue\" (a conta segue essa pessoa de volta?). Em Seguindo: "
+     "\"segue @conta\" ou \"não segue @conta\" (a pessoa segue a conta de volta?). Elas vêm da "
+     "última coleta da outra lista, então só aparecem se você já coletou as duas. Use para conferir "
+     "no Instagram só quem importa, sem escanear as duas listas de novo. Se a outra coleta for "
+     "antiga, a marca pode estar desatualizada: o app mostra a data dela."),
     ("Buscar uma pessoa",
      "No Histórico, digite o @ no campo \"Buscar @usuário\" e clique em Buscar. O app mostra se "
      "a pessoa segue você, se você a segue e em quais coletas ela aparecia (✓ estava na lista, "
