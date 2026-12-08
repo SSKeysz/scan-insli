@@ -14,39 +14,61 @@ PASSOS = [
      "(ou Edge) que o app consegue ler. Na primeira vez, faça login nela; o login fica "
      "salvo para as próximas vezes. Seu Chrome normal pode continuar aberto."),
     ("Deixe a lista aberta",
-     "Entre no perfil e clique em Seguidores ou Seguindo para abrir a janela com a lista. "
+     "No perfil, clique em Seguidores ou Seguindo para abrir a janela com a lista. "
      "Não feche a lista nem o navegador durante a coleta."),
     ("Selecione o tipo certo",
-     "No passo 2, escolha Seguidores ou Seguindo, igual à lista que está aberta. É isso que "
-     "garante que as duas listas nunca se misturem. Se o endereço da página indicar a outra "
+     "No passo 2 do app, escolha Seguidores ou Seguindo, igual à lista que está aberta. É isso "
+     "que impede as duas listas de se misturarem. Se o endereço da página indicar a outra "
      "lista, o app avisa antes de começar."),
-    ("Inicie e aguarde a coleta",
-     "Clique em \"Iniciar coleta\". O app rola a lista sozinho, com pausas aleatórias, e para "
-     "quando chega ao fim. Enquanto isso você pode continuar usando o PC: o app não mexe no seu "
-     "mouse nem no teclado, e o navegador pode ficar atrás de outras janelas. Se ele for "
-     "minimizado, o app reabre a janela para não perder nomes. Use \"Parar\" se precisar "
-     "interromper; nesse caso a lista pode ser salva como parcial."),
-    ("Confira os resultados",
-     "Na aba Resultado, o app compara sozinho as duas coletas mais recentes de cada tipo: quem "
-     "entrou, quem saiu, total antes e agora e a diferença. Troque as datas nos seletores para "
-     "ver outra comparação e exporte em TXT ou PDF."),
+    ("Inicie e aguarde",
+     "Clique em \"Iniciar coleta\". O app lê a lista sozinho e você pode usar o PC normalmente. "
+     "Em contas grandes pode levar de 15 a 30 minutos, porque o app lê a lista mais de uma vez "
+     "para não perder ninguém. Acompanhe pelo registro na tela. \"Parar\" interrompe, e a lista "
+     "fica salva como parcial."),
+    ("Repita com a outra lista",
+     "Para ter também a lista de quem você segue, repita os passos 2 a 4 com Seguindo. Cada "
+     "lista é salva separada, com a data e a conta."),
+]
+
+ABAS = [
+    ("Resultado: comparar duas coletas",
+     "Mostra sozinho a comparação entre as duas coletas mais recentes de cada lista. Para ver "
+     "outra, troque as datas nos campos \"De\" e \"para\". Aqui você compara quaisquer duas "
+     "coletas, por exemplo o fim de um dia com o fim de outro. Em cada bloco, a letra pequena "
+     "mostra o número que o perfil exibia no Instagram na hora da coleta."),
+    ("Histórico: a linha do tempo",
+     "1) Escolha Seguidores ou Seguindo.  2) Escolha Por coleta, Por dia, Por semana ou Por mês.  "
+     "3) Em \"Conta\", escolha o perfil (útil se você testa mais de uma conta).\n"
+     "Cada cartão mostra quem começou e quem parou de seguir naquele período. Por dia, semana e "
+     "mês, o app compara a primeira e a última coleta de dentro do período. Se houver só 1 coleta, "
+     "o cartão avisa que não dá para comparar (isso NÃO quer dizer que ninguém mudou): use o "
+     "Resultado para comparar duas datas. A lista amarela mostra quem começou e já parou de "
+     "seguir no meio do período."),
+    ("As marcas \"você segue\" e \"te segue\"",
+     "Ao lado dos nomes aparece \"você segue / você não segue\" (em Seguidores) ou \"te segue / "
+     "não te segue\" (em Seguindo). Elas vêm da última coleta da outra lista, então só aparecem "
+     "se você já coletou as duas. Use para conferir no Instagram só quem importa, sem escanear "
+     "as duas listas de novo. Se a outra coleta for antiga, a marca pode estar desatualizada: o "
+     "app mostra a data dela."),
+    ("Buscar uma pessoa",
+     "No Histórico, digite o @ no campo \"Buscar @usuário\" e clique em Buscar. O app mostra se "
+     "a pessoa segue você, se você a segue e em quais coletas ela aparecia (✓ estava na lista, "
+     "✗ não estava). Clique em \"Voltar à linha do tempo\" para sair da busca."),
+    ("Exportar relatórios",
+     "No Resultado e no Histórico, use \"Relatório PDF\" ou \"Relatório TXT\". O PDF sai "
+     "formatado, pronto para guardar ou enviar. No Resultado também dá para exportar a lista "
+     "completa de nomes de um dia."),
 ]
 
 BOAS_PRATICAS = [
     "Colete uma lista de cada vez e confira o tipo selecionado antes de iniciar.",
-    "Para ter o que comparar, colete de novo em outro dia. Coletas do mesmo dia não se "
-    "sobrescrevem (a segunda vira _2).",
-    "Evite coletar muitas vezes por dia. As pausas aleatórias existem para não sobrecarregar o site.",
+    "Para ter o que comparar, colete de novo depois. Mais de uma coleta no mesmo dia funciona: "
+    "a segunda é salva à parte.",
+    "Prefira coletas completas. Parciais podem gerar falsos \"saíram\" e por isso ficam fora "
+    "do Histórico (a menos que você ligue \"Incluir parciais\").",
+    "Se o app avisar que a coleta ficou parcial, espere um pouco e colete de novo.",
+    "Evite coletar muitas vezes por dia. As pausas existem para não sobrecarregar o site.",
     "Use só nas suas próprias listas. Automação pode ir contra os termos de uso de algumas redes sociais.",
-    "O app guarda de qual conta é cada coleta (lida do endereço da página). Se você testar "
-    "mais de uma conta, o Resultado e o Histórico não misturam: escolha a conta no Histórico.",
-    "No Histórico, cada período mostra o saldo: quem começou e já parou de "
-    "seguir dentro do mesmo período aparece numa lista amarela à parte, porque o saldo só "
-    "mostra quem seguia no começo e quem segue no fim. A linha \"perfil mostrava\" é o número do perfil no Instagram "
-    "na hora da coleta, para você comparar antes de escanear de novo.",
-    "Na aba Histórico você vê a linha do tempo de quem entrou e saiu, por coleta, dia, semana "
-    "ou mês, e exporta em PDF ou TXT. Coletas parciais ficam de fora por padrão.",
-    "Comparações com coletas parciais podem mostrar falsos \"saíram\". Prefira coletas completas.",
     f"Seus dados ficam só no seu computador, na pasta: {PASTA_DADOS}",
 ]
 
@@ -58,13 +80,15 @@ PROBLEMAS = [
     ("\"Não encontrei uma lista rolável\"",
      "Confira se a janela da lista está aberta e visível, e tente de novo."),
     ("\"O site parou de enviar a lista antes do fim\"",
-     "O Instagram às vezes segura a lista quando acha que houve acessos demais. O app tenta "
-     "destravar sozinho por alguns minutos; se não der, espere uns 15 minutos e colete de novo. "
-     "Coletas assim ficam marcadas como parciais para não gerar falsos \"saíram\"."),
+     "O app relê a lista até ela parar de mudar e espera quando o Instagram pede. Se mesmo assim "
+     "ficar incompleta, espere uns 15 minutos e colete de novo. Coletas assim ficam marcadas como "
+     "parciais para não gerar falsos \"saíram\"."),
     ("Faltam poucas pessoas em relação ao número do perfil",
-     "Normal: o número do perfil conta contas desativadas ou suspensas, que nem o próprio "
-     "Instagram envia na lista. O app lê os dados que o site recebe (como a aba Rede do "
-     "Inspecionar) e, quando a lista inteira chega, diz no registro que a diferença é só disso."),
+     "É comum: o número do perfil também conta contas desativadas ou suspensas, que o Instagram "
+     "não envia na lista. Quando a lista estabiliza, o registro da coleta informa isso."),
+    ("No Histórico aparece \"Só 1 coleta neste período\"",
+     "Não é erro: com uma coleta só não há com o que comparar. Faça outra coleta no mesmo "
+     "período, ou compare duas datas na aba Resultado."),
     ("O Windows mostrou \"O Windows protegeu o computador\"",
      "Acontece com programas sem assinatura digital. Clique em \"Mais informações\" e "
      "\"Executar assim mesmo\" se você baixou o app de quem confia."),
@@ -89,27 +113,24 @@ class AbaTutorial(ctk.CTkScrollableFrame):
         ctk.CTkLabel(topo, text=f"Como usar o {APP_NOME}", font=tema.fonte(24, "bold"),
                      text_color=tema.TEXTO, anchor="w").grid(row=0, column=1, sticky="sw",
                                                              pady=(24, 0))
-        ctk.CTkLabel(topo, text="Cinco passos: abrir o navegador, deixar a lista aberta, escolher "
-                                "o tipo, coletar e conferir.", font=tema.fonte(14),
+        ctk.CTkLabel(topo, text="Primeiro escaneie as listas (5 passos). Depois use as abas Resultado e "
+                                "Histórico para ver quem começou e quem parou de seguir.", font=tema.fonte(14),
                      text_color=tema.TEXTO_SUAVE, wraplength=760, justify="left",
                      anchor="w").grid(row=1, column=1, sticky="nw", pady=(2, 24), padx=(0, 22))
         tema.BarraDegrade(topo, altura=3, fundo=tema.CARTAO).grid(
             row=2, column=0, columnspan=2, sticky="ew", padx=22, pady=(0, 18))
 
-        # Passos numerados
+        # Parte 1: escanear (passos numerados)
+        self._titulo_parte("1.  Escanear uma lista")
         for numero, (titulo, texto) in enumerate(PASSOS, start=1):
-            c = tema.cartao(self)
-            c.pack(fill="x", padx=(0, 6), pady=(0, 10))
-            c.grid_columnconfigure(1, weight=1)
-            ctk.CTkLabel(c, text=str(numero), width=40, height=40, corner_radius=20,
-                         fg_color=tema.CARTAO_2, text_color=tema.MAGENTA,
-                         font=tema.fonte(18, "bold")).grid(row=0, column=0, rowspan=2,
-                                                            padx=(20, 16), pady=18, sticky="n")
-            ctk.CTkLabel(c, text=titulo, font=tema.fonte(16, "bold"), text_color=tema.TEXTO,
-                         anchor="w").grid(row=0, column=1, sticky="w", pady=(18, 2), padx=(0, 20))
-            ctk.CTkLabel(c, text=texto, font=tema.fonte(13), text_color=tema.TEXTO_SUAVE,
-                         wraplength=820, justify="left", anchor="w").grid(
-                row=1, column=1, sticky="w", pady=(0, 18), padx=(0, 20))
+            self._cartao_passo(str(numero), titulo, texto)
+
+        # Parte 2: ver os resultados (uma aba por cartão)
+        self._titulo_parte("2.  Ver quem começou e quem parou de seguir")
+        for marcador, (titulo, texto) in zip("RHMBE", ABAS):
+            self._cartao_passo(marcador, titulo, texto)
+
+        self._titulo_parte("3.  Dicas e problemas")
 
         # Boas práticas
         self._lista_com_marcadores("Boas práticas", BOAS_PRATICAS, tema.VERDE, "✓")
@@ -124,6 +145,24 @@ class AbaTutorial(ctk.CTkScrollableFrame):
             ctk.CTkLabel(c, text=solucao, font=tema.fonte(13), text_color=tema.TEXTO_SUAVE,
                          wraplength=860, justify="left", anchor="w").pack(anchor="w", padx=22)
         ctk.CTkFrame(c, fg_color="transparent", height=14).pack()
+
+    def _titulo_parte(self, texto):
+        ctk.CTkLabel(self, text=texto, font=tema.fonte(18, "bold"), text_color=tema.TEXTO,
+                     anchor="w").pack(anchor="w", padx=4, pady=(10, 8))
+
+    def _cartao_passo(self, marcador, titulo, texto):
+        c = tema.cartao(self)
+        c.pack(fill="x", padx=(0, 6), pady=(0, 10))
+        c.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(c, text=marcador, width=40, height=40, corner_radius=20,
+                     fg_color=tema.CARTAO_2, text_color=tema.MAGENTA,
+                     font=tema.fonte(18, "bold")).grid(row=0, column=0, rowspan=2,
+                                                        padx=(20, 16), pady=18, sticky="n")
+        ctk.CTkLabel(c, text=titulo, font=tema.fonte(16, "bold"), text_color=tema.TEXTO,
+                     anchor="w").grid(row=0, column=1, sticky="w", pady=(18, 2), padx=(0, 20))
+        ctk.CTkLabel(c, text=texto, font=tema.fonte(13), text_color=tema.TEXTO_SUAVE,
+                     wraplength=820, justify="left", anchor="w").grid(
+            row=1, column=1, sticky="w", pady=(0, 18), padx=(0, 20))
 
     def _lista_com_marcadores(self, titulo, itens, cor, marcador):
         c = tema.cartao(self)

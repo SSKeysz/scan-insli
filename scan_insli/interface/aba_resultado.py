@@ -12,7 +12,7 @@ import customtkinter as ctk
 
 from ..config import PASTA_DADOS, TIPOS
 from ..dados import (carregar_varreduras, comparar, do_mesmo_perfil, formatar_data,
-                     mapa_rotulos, todas_varreduras)
+                     mapa_rotulos, marcas_de_relacao, todas_varreduras)
 from ..relatorios import (pdf_comparacoes, pdf_lista, salvar_txt, texto_comparacoes,
                           texto_lista)
 from . import tema
@@ -137,6 +137,9 @@ class SecaoComparacao(ctk.CTkFrame):
             caixa.grid(row=1, column=coluna, sticky="nsew", pady=(4, 0), padx=margem)
             self.titulos_listas.append(titulo)
             self.caixas.append(caixa)
+        self.nota_cruzamento = ctk.CTkLabel(self.painel_resultado, text="", font=tema.fonte(12),
+                                            text_color=tema.TEXTO_SUAVE, wraplength=900,
+                                            justify="left", anchor="w")
 
     # --- dados ----------------------------------------------------------------
 
@@ -219,10 +222,21 @@ class SecaoComparacao(ctk.CTkFrame):
             esperado = dados_coleta.get("esperado")
             self.subtitulos[chave].configure(text=f"perfil mostrava {esperado}" if esperado else " ")
 
+        marcas, oposta = marcas_de_relacao(c, list(c.entraram) + list(c.sairam))
+        oposta_nome = "Seguindo" if c.tipo == "seguidores" else "Seguidores"
         for titulo, caixa, (nome, nomes) in zip(self.titulos_listas, self.caixas,
                                                 ((c.texto_entraram, c.entraram), (c.texto_sairam, c.sairam))):
             titulo.configure(text=f"{nome} ({len(nomes)})")
-            tema.preencher_caixa(caixa, [f"@{n}" for n in nomes] or ["(ninguém)"])
+            tema.preencher_caixa(caixa, [f"@{n}" + (f"   · {marcas[n]}" if n in marcas else "")
+                                         for n in nomes] or ["(ninguém)"])
+        if marcas:
+            self.nota_cruzamento.configure(
+                text=f"ⓘ  Marcas cruzadas com a coleta de {oposta_nome} de "
+                     f"{formatar_data(oposta.get('data_hora'))}. Se ela estiver antiga, confirme no "
+                     "Instagram.")
+            self.nota_cruzamento.pack(anchor="w", pady=(8, 0))
+        else:
+            self.nota_cruzamento.pack_forget()
 
         self.painel_resultado.pack(fill="both", expand=True)
 

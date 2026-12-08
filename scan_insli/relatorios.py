@@ -13,7 +13,7 @@ from fpdf.enums import XPos, YPos
 
 from . import APP_NOME
 from .config import TIPOS
-from .dados import MODOS_HISTORICO, formatar_data
+from .dados import MODOS_HISTORICO, formatar_data, marcas_de_relacao
 
 # Cores do PDF (R, G, B), no estilo da logo
 ACENTO = (139, 61, 255)
@@ -41,6 +41,23 @@ def _linhas_nomes(titulo, nomes):
     linhas = [f"{titulo} ({len(nomes)}):"]
     linhas += [f"  @{nome}" for nome in nomes] or ["  (ninguém)"]
     return linhas
+
+
+def _com_marcas(c, nomes, marcas):
+    """Nomes seguidos da marca ('você segue'...), quando houver coleta da outra lista."""
+    return [f"{n}  ({marcas[n]})" if n in marcas else n for n in nomes]
+
+
+def _n(c, nomes):
+    """Nomes de uma lista de mudança, já com as marcas do cruzamento (calculadas uma vez)."""
+    if not hasattr(c, "_marcas"):
+        c._marcas = marcas_de_relacao(
+            c, list(c.entraram) + list(c.sairam) + list(c.passageiros))[0]
+    return _com_marcas(c, nomes, c._marcas)
+
+
+def _colunas(c):
+    return 2 if getattr(c, "_marcas", None) else 3
 
 
 def _perfil_mostrava(c):
@@ -72,9 +89,9 @@ def texto_comparacoes(comparacoes):
             f"Diferença:    {c.diferenca_texto}",
             *([_perfil_mostrava(c)] if _perfil_mostrava(c) else []),
             "",
-            *_linhas_nomes(c.texto_entraram, c.entraram),
+            *_linhas_nomes(c.texto_entraram, _n(c, c.entraram)),
             "",
-            *_linhas_nomes(c.texto_sairam, c.sairam),
+            *_linhas_nomes(c.texto_sairam, _n(c, c.sairam)),
             "",
         ]
     return "\n".join(linhas)
@@ -253,8 +270,8 @@ def pdf_comparacoes(caminho, comparacoes):
             ("Novos" if c.tipo == "seguidores" else "Começou", str(len(c.entraram)), VERDE),
             ("Pararam" if c.tipo == "seguidores" else "Parou", str(len(c.sairam)), VERMELHO),
         ])
-        pdf.lista_nomes(c.texto_entraram, c.entraram, VERDE)
-        pdf.lista_nomes(c.texto_sairam, c.sairam, VERMELHO)
+        pdf.lista_nomes(c.texto_entraram, _n(c, c.entraram), VERDE, colunas=_colunas(c))
+        pdf.lista_nomes(c.texto_sairam, _n(c, c.sairam), VERMELHO, colunas=_colunas(c))
         pdf.ln(4)
     pdf.output(str(caminho))
 
@@ -293,6 +310,11 @@ def texto_historico(historicos, modo):
         if eventos[0].perfil:
             linhas += [f"Conta: @{eventos[0].perfil}", ""]
         for c in eventos:
+            if c.unica:
+                linhas += [f"--- {c.rotulo} ---",
+                           f"Só 1 coleta neste período ({c.total_depois} nomes): não dá para "
+                           "comparar. Isso não quer dizer que ninguém mudou.", ""]
+                continue
             if c.inicial:
                 linhas += [f"--- {c.rotulo} ---",
                            f"Primeira coleta (ponto de partida): {c.total_depois} nomes"]
@@ -307,10 +329,10 @@ def texto_historico(historicos, modo):
             if c.n_coletas > 1:
                 linhas.append(f"Coletas neste período: {c.n_coletas}")
             linhas += [f"AVISO: {aviso}" for aviso in c.avisos]
-            linhas += _linhas_nomes(c.texto_entraram, c.entraram)
-            linhas += _linhas_nomes(c.texto_sairam, c.sairam)
+            linhas += _linhas_nomes(c.texto_entraram, _n(c, c.entraram))
+            linhas += _linhas_nomes(c.texto_sairam, _n(c, c.sairam))
             if c.passageiros:
-                linhas += _linhas_nomes(c.texto_passageiros, c.passageiros)
+                linhas += _linhas_nomes(c.texto_passageiros, _n(c, c.passageiros))
             linhas.append("")
     if len(linhas) <= 3:
         linhas.append("Ainda não há coletas suficientes para montar o histórico.")
@@ -329,6 +351,10 @@ def pdf_historico(caminho, historicos, modo):
         for c in eventos:
             pdf.espaco_minimo(60)
             pdf.linha_info(c.rotulo, cor=ACENTO, negrito=True)
+            if c.unica:
+                pdf.linha_info(f"Só 1 coleta neste período ({c.total_depois} nomes): não dá para "
+                               "comparar. Isso não quer dizer que ninguém mudou.")
+                continue
             if c.inicial:
                 pdf.linha_info(f"Primeira coleta (ponto de partida): {c.total_depois} nomes. "
                                + _perfil_mostrava(c))
@@ -344,8 +370,8 @@ def pdf_historico(caminho, historicos, modo):
                 ("Novos" if c.tipo == "seguidores" else "Começou", str(len(c.entraram)), VERDE),
                 ("Pararam" if c.tipo == "seguidores" else "Parou", str(len(c.sairam)), VERMELHO),
             ])
-            pdf.lista_nomes(c.texto_entraram, c.entraram, VERDE)
-            pdf.lista_nomes(c.texto_sairam, c.sairam, VERMELHO)
+            pdf.lista_nomes(c.texto_entraram, _n(c, c.entraram), VERDE, colunas=_colunas(c))
+            pdf.lista_nomes(c.texto_sairam, _n(c, c.sairam), VERMELHO, colunas=_colunas(c))
             if c.passageiros:
-                pdf.lista_nomes(c.texto_passageiros, c.passageiros, AMARELO)
+                pdf.lista_nomes(c.texto_passageiros, _n(c, c.passageiros), AMARELO, colunas=_colunas(c))
     pdf.output(str(caminho))

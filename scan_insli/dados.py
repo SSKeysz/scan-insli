@@ -230,6 +230,7 @@ class Comparacao:
     avisos: list = field(default_factory=list)
     rotulo: str = ""        # nome do período na linha do tempo ("Semana 49...")
     inicial: bool = False   # primeira coleta: só ponto de partida, sem comparação
+    unica: bool = False     # período com uma coleta só: não dá para comparar
     passageiros: list = field(default_factory=list)  # entraram e saíram no mesmo período
     n_coletas: int = 1      # coletas dentro do período
 
@@ -244,6 +245,13 @@ class Comparacao:
     @property
     def esperado_depois(self):
         return self.atual.get("esperado")
+
+    @property
+    def variacao_contador(self):
+        """Quanto o contador do perfil variou entre as duas coletas (None se não guardado)."""
+        if self.inicial or self.esperado_antes is None or self.esperado_depois is None:
+            return None
+        return self.esperado_depois - self.esperado_antes
 
     @property
     def texto_entraram(self):
@@ -398,9 +406,11 @@ def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False, perfil=Non
     """
     Lista de Comparacao, da mais recente para a mais antiga.
 
-    Cada período (coleta, dia, semana ou mês) é comparado com o fim do período
-    anterior, então o resultado é o saldo real: quem entrou e saiu e voltou
-    dentro do mesmo período não conta como mudança (aparece em "passageiros").
+    Por coleta: cada coleta é comparada com a anterior.
+    Por dia/semana/mês: compara a primeira e a última coleta de DENTRO do período;
+    quem entrou e saiu no meio aparece em "passageiros". Período com uma coleta só
+    vira um cartão "unica" (não dá para comparar). Para comparar entre períodos,
+    use as duas datas da aba Resultado.
     Coletas parciais ficam de fora por padrão, porque geram falsos "saíram".
     A primeira coleta de todas vira um cartão "inicial" (ponto de partida).
     """
@@ -415,17 +425,23 @@ def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False, perfil=Non
             periodos.append((chave, [v]))
     eventos = []
     for j, (_, grupo) in enumerate(periodos):
-        if j > 0:
-            base = periodos[j - 1][1][-1]
-            intermediarias = grupo[:-1]
-        elif len(grupo) > 1:
-            base = grupo[0]
-            intermediarias = grupo[1:-1]
+        if modo == "coleta":
+            # cada coleta contra a anterior
+            if j > 0:
+                base, intermediarias = periodos[j - 1][1][-1], []
+            else:
+                c = Comparacao(tipo=chave_tipo, anterior=grupo[0], atual=grupo[0], inicial=True)
+                c.rotulo = _rotulo_periodo(modo, grupo)
+                eventos.append(c)
+                continue
         else:
-            c = Comparacao(tipo=chave_tipo, anterior=grupo[0], atual=grupo[0], inicial=True)
-            c.rotulo = _rotulo_periodo(modo, grupo)
-            eventos.append(c)
-            continue
+            # dia/semana/mês: só as coletas de dentro do período, da primeira à última
+            if len(grupo) < 2:
+                c = Comparacao(tipo=chave_tipo, anterior=grupo[0], atual=grupo[0], unica=True)
+                c.rotulo = _rotulo_periodo(modo, grupo)
+                eventos.append(c)
+                continue
+            base, intermediarias = grupo[0], grupo[1:-1]
         c = comparar(chave_tipo, base, grupo[-1])
         c.rotulo = _rotulo_periodo(modo, grupo)
         c.n_coletas = len(grupo)
@@ -435,3 +451,57 @@ def linha_do_tempo(chave_tipo, modo="coleta", incluir_parciais=False, perfil=Non
         c.passageiros = sorted(passou - fixos)
         eventos.append(c)
     return eventos[::-1]
+
+
+# =============================================================================
+# CRUZAMENTO ENTRE AS DUAS LISTAS E BUSCA POR PESSOA
+# =============================================================================
+
+def coleta_oposta(chave_tipo, perfil, referencia_iso, _cache=None):
+    """
+    Coleta completa da lista contrária (Seguidores <-> Seguindo), da mesma conta,
+    mais próxima no tempo da data de referência. None se nunca coletou.
+    """
+    oposto = "seguindo" if chave_tipo == "seguidores" else "seguidores"
+    chave = (oposto, perfil)
+    if _cache is not None and chave in _cache:
+        candidatas = _cache[chave]
+    else:
+        candidatas = [v for v in do_mesmo_perfil(carregar_varreduras(oposto), perfil)
+                      if v.get("completo", True)]
+        if _cache is not None:
+            _cache[chave] = candidatas
+    if not candidatas:
+        return None
+    ref = _data_da_coleta({"data_hora": referencia_iso})
+    return min(candidatas, key=lambda v: abs((_data_da_coleta(v) - ref).total_seconds()))
+
+
+def marcas_de_relacao(c, nomes, _cache=None):
+    """
+    Para cada nome, diz se ele aparece na lista contrária:
+      Seguidores: "você segue" / "você não segue"
+      Seguindo:   "te segue"   / "não te segue"
+    Devolve ({nome: marca}, coleta_usada). Sem coleta da outra lista: ({}, None).
+    """
+    oposta = coleta_oposta(c.tipo, c.perfil, c.atual.get("data_hora"), _cache)
+    if not oposta or not nomes:
+        return {}, oposta
+    conjunto = set(oposta["usuarios"])
+    sim, nao = (("você segue", "você não segue") if c.tipo == "seguidores"
+                else ("te segue", "não te segue"))
+    return {n: (sim if n in conjunto else nao) for n in nomes}, oposta
+
+
+def presenca_da_pessoa(nome, perfil=None, maximo=12):
+    """
+    Em quais coletas um usuário aparece. Devolve (nome_limpo, {tipo: [(data_iso, presente,
+    completa), ...]}) com as coletas mais recentes primeiro.
+    """
+    nome = (nome or "").strip().lstrip("@").lower()
+    saida = {}
+    for chave in TIPOS:
+        coletas = do_mesmo_perfil(carregar_varreduras(chave), perfil)
+        saida[chave] = [(v.get("data_hora"), nome in set(v["usuarios"]), v.get("completo", True))
+                        for v in reversed(coletas)][:maximo]
+    return nome, saida

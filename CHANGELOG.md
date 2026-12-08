@@ -1,5 +1,40 @@
 # Notas das atualizações — Scan Insli
 
+## v2.7.2 — Tutorial reorganizado
+- O Tutorial agora tem três partes: **1. Escanear uma lista** (5 passos), **2. Ver quem começou e
+  quem parou de seguir** (um cartão para cada recurso: Resultado, Histórico, marcas "você segue" /
+  "te segue", busca e exportação) e **3. Dicas e problemas**.
+- Textos mais curtos e com passos numerados. Removido o texto desatualizado sobre "destravar a
+  lista"; agora avisa que contas grandes podem levar de 15 a 30 minutos.
+- Novo problema comum explicado: "Só 1 coleta neste período".
+
+
+## v2.7.1 — Histórico por dia, semana e mês mais intuitivo
+- **Por dia, semana e mês, o app agora compara a primeira e a última coleta de dentro do período.**
+  O cartão do dia mostra o que mudou entre as coletas daquele dia, e o mesmo vale para semana e mês.
+  (Antes comparava com o fim do período anterior.)
+- **Período com uma coleta só** não fica mais vazio: o cartão avisa "Só 1 coleta neste período:
+  não dá para comparar. Isso não quer dizer que ninguém mudou". Para comparar entre períodos,
+  use as duas datas da aba **Resultado**.
+- **Cada cartão diz exatamente o que comparou** ("comparado de 06/12 10:00 até 06/12 20:00").
+- **Por coleta** continua comparando cada coleta com a anterior.
+
+
+## v2.7.0 — Cruzamento entre as listas e busca por usuário
+- **Cruzamento Seguidores x Seguindo.** Ao ver quem entrou/saiu de uma lista, cada nome ganha uma
+  marca tirada da última coleta da lista contrária (mesma conta, mais próxima no tempo):
+  - em **Seguidores:** `você segue` / `você não segue`;
+  - em **Seguindo:** `te segue` / `não te segue`.
+  Assim você não precisa escanear as duas listas: vê quem parou de te seguir e ainda é seguido por
+  você, e confere no Instagram só esses. Aparece no **Resultado**, no **Histórico** e nos
+  relatórios PDF/TXT, com a data da coleta usada no cruzamento.
+- **Busca por usuário** (Histórico, campo "Buscar @usuário"): mostra se a pessoa segue você / você
+  segue a pessoa e em quais coletas ela aparecia (✓ estava, ✗ não estava).
+- **Histórico:** quando o contador do perfil e a lista variam diferente (ex.: contador 0, lista +1),
+  o cartão avisa, para você conferir.
+- As marcas são tão atuais quanto a coleta da outra lista; o app mostra a data dela.
+
+
 ## v2.6.1 — Texto do histórico mais claro
 - A lista amarela "Entraram e saíram dentro deste período" passou a se chamar
   **"Começaram e já pararam de seguir @conta"** (em Seguindo: "@conta começou e já parou de

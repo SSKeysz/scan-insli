@@ -8,7 +8,8 @@ from tkinter import messagebox
 import customtkinter as ctk
 
 from ..config import PASTA_DADOS, TIPOS
-from ..dados import MODOS_HISTORICO, linha_do_tempo, perfis_salvos
+from ..dados import (MODOS_HISTORICO, formatar_data, linha_do_tempo, marcas_de_relacao,
+                     perfis_salvos, presenca_da_pessoa)
 from ..relatorios import pdf_historico, salvar_txt, texto_historico
 from . import tema
 from .aba_resultado import avisar_exportado, perguntar_destino
@@ -26,6 +27,8 @@ class AbaHistorico(ctk.CTkFrame):
         self._tipo = "seguidores"
         self._ordem_crescente = False
         self._perfil = None          # None = todos os perfis
+        self._busca = None           # nome pesquisado (None = mostra a linha do tempo)
+        self._cache_opostas = {}
         TODOS = "Todos os perfis"
         self._todos = TODOS
 
@@ -73,6 +76,13 @@ class AbaHistorico(ctk.CTkFrame):
                      text_color=tema.TEXTO_SUAVE).pack(side="left", padx=(2, 8))
         self.menu_perfil = tema.menu_opcoes(conta, [TODOS], self._trocar_perfil, width=240)
         self.menu_perfil.pack(side="left")
+        tema.botao_secundario(conta, "Buscar", self._buscar, width=80).pack(side="right")
+        self.entrada_busca = ctk.CTkEntry(conta, placeholder_text="Buscar @usuário", width=210,
+                                          height=36, fg_color=tema.CARTAO_2, border_width=0,
+                                          corner_radius=10, text_color=tema.TEXTO,
+                                          font=tema.fonte(13))
+        self.entrada_busca.pack(side="right", padx=(0, 8))
+        self.entrada_busca.bind("<Return>", lambda _e: self._buscar())
 
         self.rolagem = ctk.CTkScrollableFrame(self, fg_color="transparent",
                                               scrollbar_button_color=tema.BORDA,
@@ -140,15 +150,75 @@ class AbaHistorico(ctk.CTkFrame):
         if not forcar and assinatura is not None and assinatura == self._assinatura:
             return
         self._assinatura = assinatura
+        self._cache_opostas = {}
         self._atualizar_perfis()
         self._ler_dados()
         self._desenhar()
 
     # --- tela ------------------------------------------------------------------
 
+    def _buscar(self):
+        nome = self.entrada_busca.get().strip().lstrip("@")
+        self._busca = nome or None
+        self._desenhar()
+
+    def _cartao_busca(self):
+        nome, por_tipo = presenca_da_pessoa(self._busca, self._perfil)
+        c = tema.cartao(self.rolagem)
+        topo = ctk.CTkFrame(c, fg_color="transparent")
+        topo.pack(fill="x", padx=22, pady=(16, 4))
+        ctk.CTkLabel(topo, text=f"@{nome}", font=tema.fonte(18, "bold"),
+                     text_color=tema.TEXTO).pack(side="left")
+        tema.botao_secundario(topo, "Voltar à linha do tempo", self._limpar_busca,
+                              width=190).pack(side="right")
+        achou = False
+        resumo = {}
+        for chave, linhas in por_tipo.items():
+            completas = [x for x in linhas if x[2]]
+            resumo[chave] = completas[0][1] if completas else None
+            achou = achou or any(x[1] for x in linhas)
+        textos = {"seguidores": ("segue você", "não segue você"),
+                  "seguindo": ("você segue", "você não segue")}
+        for chave, valor in resumo.items():
+            sim, nao = textos[chave]
+            if valor is None:
+                continue
+            ctk.CTkLabel(c, text=("✓  " + sim) if valor else ("✗  " + nao),
+                         font=tema.fonte(15, "bold"),
+                         text_color=tema.VERDE if valor else tema.VERMELHO,
+                         anchor="w").pack(anchor="w", padx=22, pady=(2, 0))
+        if not achou:
+            ctk.CTkLabel(c, text="Esse nome não aparece em nenhuma coleta salva dessa conta.",
+                         font=tema.fonte(13), text_color=tema.AMARELO).pack(
+                anchor="w", padx=22, pady=(6, 0))
+        for chave, linhas in por_tipo.items():
+            ctk.CTkLabel(c, text=f"Presença em {TIPOS[chave]['nome']}", font=tema.fonte(13, "bold"),
+                         text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=22, pady=(12, 0))
+            if not linhas:
+                texto = "nenhuma coleta"
+            else:
+                texto = "   ".join(
+                    f"{formatar_data(d)} {'✓' if p else '✗'}{'' if comp else ' (parcial)'}"
+                    for d, p, comp in linhas)
+            ctk.CTkLabel(c, text=texto, font=tema.fonte(12), text_color=tema.TEXTO,
+                         wraplength=860, justify="left", anchor="w").pack(anchor="w", padx=22)
+        ctk.CTkLabel(c, text="Baseado nas coletas salvas (✓ estava na lista, ✗ não estava). Se a "
+                             "última coleta for antiga, confirme no Instagram.",
+                     font=tema.fonte(12), text_color=tema.TEXTO_SUAVE, wraplength=860,
+                     justify="left", anchor="w").pack(anchor="w", padx=22, pady=(12, 16))
+        return c
+
+    def _limpar_busca(self):
+        self._busca = None
+        self.entrada_busca.delete(0, "end")
+        self._desenhar()
+
     def _desenhar(self):
         for filho in self.rolagem.winfo_children():
             filho.destroy()
+        if self._busca:
+            self._cartao_busca().pack(fill="x", padx=(0, 6), pady=(4, 0))
+            return
         eventos = list(self.historicos.get(self._tipo, []))
         if self._ordem_crescente:
             eventos.reverse()
@@ -189,13 +259,28 @@ class AbaHistorico(ctk.CTkFrame):
                          wraplength=860, justify="left", anchor="w").pack(
                 anchor="w", padx=22, pady=(4, 16))
             return cartao
+        if c.unica:
+            ctk.CTkLabel(cabeca, text=f"{c.total_depois} nomes", font=tema.fonte(14, "bold"),
+                         text_color=tema.TEXTO_SUAVE).pack(side="right")
+            ctk.CTkLabel(cartao, text=f"ⓘ  Só 1 coleta neste período "
+                                      f"({formatar_data(c.atual.get('data_hora'))}): não dá para "
+                                      "comparar. Isso NÃO quer dizer que ninguém mudou. Para ver a "
+                                      "mudança, use a aba Resultado e escolha duas datas.",
+                         font=tema.fonte(13), text_color=tema.AMARELO, wraplength=860,
+                         justify="left", anchor="w").pack(anchor="w", padx=22, pady=(4, 16))
+            return cartao
         cor = tema.VERDE if c.diferenca > 0 else tema.VERMELHO if c.diferenca < 0 else tema.TEXTO_SUAVE
         ctk.CTkLabel(cabeca, text=f"{c.total_antes} → {c.total_depois}   ({c.diferenca_texto})",
                      font=tema.fonte(14, "bold"), text_color=cor).pack(side="right")
         # linha pequena: o contador do perfil na hora de cada coleta + nº de coletas
         detalhes = []
+        detalhes.append(f"comparado de {formatar_data(c.anterior.get('data_hora'))} "
+                        f"até {formatar_data(c.atual.get('data_hora'))}")
         if c.esperado_antes and c.esperado_depois:
             detalhes.append(f"perfil mostrava {c.esperado_antes} → {c.esperado_depois}")
+            if c.variacao_contador != c.diferenca:
+                detalhes.append(f"contador variou {c.variacao_contador:+d}, a lista variou "
+                                f"{c.diferenca:+d}")
         elif c.esperado_depois:
             detalhes.append(f"perfil mostrava {c.esperado_depois}")
         if c.n_coletas > 1:
@@ -208,27 +293,41 @@ class AbaHistorico(ctk.CTkFrame):
             ctk.CTkLabel(cartao, text=f"⚠  {aviso}", font=tema.fonte(12, "bold"),
                          text_color=tema.AMARELO, wraplength=860, justify="left",
                          anchor="w").pack(anchor="w", padx=22, pady=(0, 4))
+        marcas, oposta = marcas_de_relacao(
+            c, list(c.entraram) + list(c.sairam) + list(c.passageiros), self._cache_opostas)
         if not c.entraram and not c.sairam and not c.passageiros:
             ctk.CTkLabel(cartao, text="Nenhuma mudança neste período.", font=tema.fonte(13),
                          text_color=tema.TEXTO_SUAVE).pack(anchor="w", padx=22, pady=(6, 6))
         else:
-            self._lista(cartao, c.texto_entraram, c.entraram, tema.VERDE)
-            self._lista(cartao, c.texto_sairam, c.sairam, tema.VERMELHO)
+            self._lista(cartao, c.texto_entraram, c.entraram, tema.VERDE, marcas)
+            self._lista(cartao, c.texto_sairam, c.sairam, tema.VERMELHO, marcas)
         if c.passageiros:
-            self._lista(cartao, c.texto_passageiros, c.passageiros, tema.AMARELO)
+            self._lista(cartao, c.texto_passageiros, c.passageiros, tema.AMARELO, marcas)
             ctk.CTkLabel(cartao, text="Essas contas aparecem só numa coleta do meio do período: "
                                       "não estavam no começo nem estão no fim, por isso as duas "
                                       "listas de cima (que mostram o resultado final) não as contam.",
                          font=tema.fonte(12), text_color=tema.TEXTO_SUAVE, wraplength=860,
                          justify="left", anchor="w").pack(anchor="w", padx=22, pady=(2, 0))
+        if marcas:
+            outra = "Seguindo" if c.tipo == "seguidores" else "Seguidores"
+            ctk.CTkLabel(cartao, text=f"ⓘ  Marcas cruzadas com a coleta de {outra} de "
+                                      f"{formatar_data(oposta.get('data_hora'))}. Se ela estiver "
+                                      "antiga, confirme no Instagram.",
+                         font=tema.fonte(12), text_color=tema.TEXTO_SUAVE, wraplength=860,
+                         justify="left", anchor="w").pack(anchor="w", padx=22, pady=(6, 0))
         ctk.CTkFrame(cartao, fg_color="transparent", height=10).pack()
         return cartao
 
     @staticmethod
-    def _lista(master, titulo, nomes, cor):
+    def _lista(master, titulo, nomes, cor, marcas=None):
         ctk.CTkLabel(master, text=f"{titulo} ({len(nomes)})", font=tema.fonte(13, "bold"),
                      text_color=cor).pack(anchor="w", padx=22, pady=(6, 0))
-        if nomes:
+        if nomes and marcas:      # com marcas: um nome por linha
+            texto = "\n".join(f"@{n}   · {marcas[n]}" if n in marcas else f"@{n}"
+                              for n in nomes[:MAX_NOMES])
+            if len(nomes) > MAX_NOMES:
+                texto += f"\n… e mais {len(nomes) - MAX_NOMES} (veja no relatório)"
+        elif nomes:
             texto = "   ".join(f"@{n}" for n in nomes[:MAX_NOMES])
             if len(nomes) > MAX_NOMES:
                 texto += f"   … e mais {len(nomes) - MAX_NOMES} (veja no relatório)"
